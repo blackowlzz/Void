@@ -1,5 +1,7 @@
 package ac.voidac.checks.impl.velocity;
 
+import ac.voidac.utils.reflection.ReflectionUtils;
+import ac.voidac.utils.viaversion.ViaVersionUtil;
 import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.manager.server.ServerVersion;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
@@ -9,6 +11,10 @@ import com.github.retrooper.packetevents.wrapper.PacketWrapper;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import lombok.experimental.UtilityClass;
+
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 
 @UtilityClass
 public class VectorPrecisionConverter {
@@ -36,22 +42,36 @@ public class VectorPrecisionConverter {
         }
     }
 
-    private static final double PRECISION_LOSS_FIX = 1e-11d;
+    private static final MethodHandle VIA_BACKWARDS_LEGACY_VELOCITY = findViaBackwardsLegacyVelocity();
 
     public static Vector3d lpToLegacy(Vector3d lp) {
-        int xi = (int) (lp.x * 8000d + Math.copySign(PRECISION_LOSS_FIX, lp.x));
-        int yi = (int) (lp.y * 8000d + Math.copySign(PRECISION_LOSS_FIX, lp.y));
-        int zi = (int) (lp.z * 8000d + Math.copySign(PRECISION_LOSS_FIX, lp.z));
-
-        short x = (short) xi;
-        short y = (short) yi;
-        short z = (short) zi;
-
         return new Vector3d(
-                x / 8000d,
-                y / 8000d,
-                z / 8000d
+                toLegacyVelocity(lp.x) / 8000d,
+                toLegacyVelocity(lp.y) / 8000d,
+                toLegacyVelocity(lp.z) / 8000d
         );
+    }
+
+    private static short toLegacyVelocity(double value) {
+        if (VIA_BACKWARDS_LEGACY_VELOCITY != null) {
+            try {
+                return (short) VIA_BACKWARDS_LEGACY_VELOCITY.invokeExact(value);
+            } catch (Throwable ignored) {
+            }
+        }
+
+        return (short) Math.max(Short.MIN_VALUE, Math.min(Short.MAX_VALUE, Math.round(value * 8000d)));
+    }
+
+    private static MethodHandle findViaBackwardsLegacyVelocity() {
+        Class<?> velocityUtil = ViaVersionUtil.hasViaBackwards ? ReflectionUtils.getClass("com.viaversion.viabackwards.utils.VelocityUtil") : null;
+        if (velocityUtil == null) return null;
+
+        try {
+            return MethodHandles.publicLookup().findStatic(velocityUtil, "toLegacyVelocity", MethodType.methodType(short.class, double.class));
+        } catch (ReflectiveOperationException e) {
+            return null;
+        }
     }
 
 }

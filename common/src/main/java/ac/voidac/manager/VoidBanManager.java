@@ -72,6 +72,11 @@ public class VoidBanManager {
         return dropIfExpired(database().activeBanQueryByName(name));
     }
 
+    public @Nullable ActiveBanRecord getLoginBan(UUID uuid, String name) {
+        ActiveBanRecord ban = getActiveBan(uuid);
+        return ban != null ? ban : getActiveBanByName(name);
+    }
+
     public void cleanExpired() {
         database().activeBanCleanExpired();
     }

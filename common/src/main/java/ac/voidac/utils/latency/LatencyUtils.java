@@ -5,14 +5,11 @@ import ac.voidac.player.VoidPlayer;
 import ac.voidac.utils.anticheat.LogUtil;
 import ac.voidac.utils.anticheat.MessageUtil;
 import ac.voidac.utils.common.arguments.CommonVoidArguments;
-import ac.voidac.utils.data.Pair;
 
 import java.util.ArrayList;
-import java.util.LinkedList;
-import java.util.ListIterator;
 
 public class LatencyUtils {
-    private final LinkedList<Pair<Integer, Runnable>> transactionMap = new LinkedList<>();
+    private final TransactionTaskQueue transactionMap = new TransactionTaskQueue();
     private final VoidPlayer player;
 
     // Built from transactionMap and cleared at start of every handleNettySyncTransaction() call
@@ -41,14 +38,14 @@ public class LatencyUtils {
             return;
         }
         synchronized (this) {
-            transactionMap.add(new Pair<>(transaction, runnable));
+            transactionMap.add(transaction, runnable);
         }
     }
 
     public void handleNettySyncTransaction(int transaction) {
         /*
          * This code uses a two-pass approach within the synchronized block to prevent CMEs.
-         * First we collect and remove tasks using the iterator, then execute all collected tasks.
+         * First we collect and remove the tasks, then execute all collected tasks.
          *
          * The issue:
          *     We cannot execute tasks during iteration because if a runnable modifies transactionMap
@@ -67,23 +64,7 @@ public class LatencyUtils {
          */
         synchronized (this) {
             tasksToRun.clear();
-
-            // First pass: collect tasks and mark them for removal
-            ListIterator<Pair<Integer, Runnable>> iterator = transactionMap.listIterator();
-            while (iterator.hasNext()) {
-                Pair<Integer, Runnable> pair = iterator.next();
-
-                // We are at most a tick ahead when running tasks based on transactions, meaning this is too far
-                if (transaction + 1 < pair.first())
-                    break;
-
-                // This is at most tick ahead of what we want
-                if (transaction == pair.first() - 1)
-                    continue;
-
-                tasksToRun.add(pair.second());
-                iterator.remove();
-            }
+            transactionMap.drainReady(transaction, tasksToRun);
 
             for (Runnable runnable : tasksToRun) {
                 try {

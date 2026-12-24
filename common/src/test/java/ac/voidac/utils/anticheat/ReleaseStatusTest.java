@@ -45,6 +45,25 @@ class ReleaseStatusTest {
     }
 
     @Test
+    void ordersPreReleasesBeforeTheirFinalVersion() {
+        assertEquals(OptionalInt.of(-1), SemanticVersion.compare("3.0.0-beta1", "3.0.0"));
+        assertEquals(OptionalInt.of(1), SemanticVersion.compare("3.0.0-beta1", "2.9.0"));
+        assertEquals(OptionalInt.of(-1), SemanticVersion.compare("3.0.0-beta2", "3.0.0-beta10"));
+        assertEquals(OptionalInt.of(-1), SemanticVersion.compare("3.0.0-beta2", "3.0.0-rc1"));
+        assertEquals(OptionalInt.of(0), SemanticVersion.compare("3.0.0-beta1", "3.0.0-beta1+lite"));
+    }
+
+    @Test
+    void offersPreReleasesOnlyToPreReleaseBuilds() {
+        List<String> beta = List.of("3.0.0-beta2", "3.0.0-beta1", "2.9.0");
+        assertEquals(ReleaseStatus.Kind.UP_TO_DATE, ReleaseStatus.evaluate("2.9.0", beta).kind());
+        assertEquals(new ReleaseStatus(ReleaseStatus.Kind.BEHIND, 1, "3.0.0-beta2"), ReleaseStatus.evaluate("3.0.0-beta1", beta));
+        assertEquals(ReleaseStatus.Kind.UP_TO_DATE, ReleaseStatus.evaluate("3.0.0-beta2", beta).kind());
+        assertEquals(new ReleaseStatus(ReleaseStatus.Kind.BEHIND, 1, "3.0.0"),
+                ReleaseStatus.evaluate("3.0.0-beta1", List.of("3.0.0", "3.0.0-beta1", "2.9.0")));
+    }
+
+    @Test
     void skipsProxyBridgeReleasesAndDuplicates() {
         String response = """
                 [

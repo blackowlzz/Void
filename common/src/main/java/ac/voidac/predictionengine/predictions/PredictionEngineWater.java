@@ -6,6 +6,7 @@ import ac.voidac.utils.data.VectorData;
 import ac.voidac.utils.enums.FluidTag;
 import ac.voidac.utils.math.VoidMath;
 import ac.voidac.utils.math.Vector3dm;
+import ac.voidac.utils.nmsutil.BlockProperties;
 import ac.voidac.utils.nmsutil.Collisions;
 import ac.voidac.utils.nmsutil.FluidFallingAdjustedMovement;
 import ac.voidac.utils.nmsutil.ReachUtils;
@@ -98,8 +99,10 @@ public class PredictionEngineWater extends PredictionEngine {
     public void endOfTick(VoidPlayer player, double playerGravity) {
         super.endOfTick(player, playerGravity);
 
+        boolean falling = player.preMoveY <= 0;
+        double gravity = BlockProperties.getEffectiveGravity(player, player.preMoveY);
         for (VectorData vector : player.getPossibleVelocitiesMinusKnockback()) {
-            staticVectorEndOfTick(player, vector.vector, swimmingFriction, playerGravity, isFalling);
+            staticVectorEndOfTick(player, vector.vector, swimmingFriction, gravity, falling);
         }
     }
 

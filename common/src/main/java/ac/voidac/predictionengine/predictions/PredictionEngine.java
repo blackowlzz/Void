@@ -24,6 +24,8 @@ import com.github.retrooper.packetevents.protocol.component.builtin.item.ItemUse
 import com.github.retrooper.packetevents.protocol.item.ItemStack;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 
+import org.jetbrains.annotations.Nullable;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -155,6 +157,7 @@ public class PredictionEngine {
 
         // Client velocity - before collision and carried into the next tick
         // Predicted velocity - after collision and not carried into the next tick
+        player.preMoveY = beforeCollisionMovement.getY();
         new MovementTickerPlayer(player).move(beforeCollisionMovement, player.predictedVelocity.vector);
         endOfTick(player, player.gravity);
     }
@@ -181,10 +184,11 @@ public class PredictionEngine {
 
         player.skippedTickInActualMovement = false;
 
+        float stepUpHeight = player.getMaxUpStep();
         for (VectorData clientVelAfterInput : possibleVelocities) {
             Vector3dm primaryPushMovement = handleStartingVelocityUncertainty(player, clientVelAfterInput, player.actualMovement);
 
-            Vector3dm bestTheoreticalCollisionResult = VectorUtils.cutBoxToVector(player.actualMovement, new SimpleCollisionBox(0, Math.min(0, primaryPushMovement.getY()), 0, primaryPushMovement.getX(), Math.max(0.6, primaryPushMovement.getY()), primaryPushMovement.getZ()).sort());
+            Vector3dm bestTheoreticalCollisionResult = VectorUtils.cutBoxToVector(player.actualMovement, new SimpleCollisionBox(0, Math.min(0, primaryPushMovement.getY()), 0, primaryPushMovement.getX(), Math.max(stepUpHeight, primaryPushMovement.getY()), primaryPushMovement.getZ()).sort());
             // Check if this vector could ever possible beat the last vector in terms of accuracy
             // This is quite a good optimization :)
             if (bestTheoreticalCollisionResult.distanceSquared(player.actualMovement) > bestInput && !clientVelAfterInput.isKnockback() && !clientVelAfterInput.isExplosion()) {
@@ -354,7 +358,7 @@ public class PredictionEngine {
 
             // Calculate the Y velocity after friction
             Vector3dm hackyClimbVector = new Vector3dm(0, 0.2, 0);
-            PredictionEngineNormal.staticVectorEndOfTick(player, hackyClimbVector);
+            PredictionEngineNormal.staticVectorEndOfTick(player, hackyClimbVector, player.clientVelocity.getY());
 
             pointThreePossibilities.add(new VectorData(hackyClimbVector, VectorData.VectorType.ZeroPointZeroThree));
         }
@@ -570,6 +574,16 @@ public class PredictionEngine {
         return Double.compare(a.vector.distanceSquared(player.actualMovement), b.vector.distanceSquared(player.actualMovement));
     }
 
+    private static @Nullable Vector3dm carriedVelocity(VectorData data) {
+        for (VectorData current = data; current != null; current = current.lastVector) {
+            if (current.vectorType != VectorData.VectorType.InputResult) continue;
+            VectorData carried = current.lastVector;
+            while (carried != null && carried.vectorType == VectorData.VectorType.Jump) carried = carried.lastVector;
+            return carried == null ? null : carried.vector;
+        }
+        return null;
+    }
+
     public Vector3dm handleStartingVelocityUncertainty(VoidPlayer player, VectorData vector, Vector3dm targetVec) {
         double avgColliding = Collections.max(player.uncertaintyHandler.collidingEntities);
 
@@ -664,7 +678,7 @@ public class PredictionEngine {
         }
 
         // Hidden slime block bounces by missing idle tick and 0.03
-        if (player.uncertaintyHandler.influencedByBouncyBlock()) {
+        if (player.uncertaintyHandler.influencedByBouncyBlock() && !(player.inVehicle() && player.compensatedEntities.self.getRiding().isLivingEntity)) {
             if (player.uncertaintyHandler.thisTickSlimeBlockUncertainty != 0 && !vector.isJump()) { // jumping overrides slime block
                 if (player.uncertaintyHandler.thisTickSlimeBlockUncertainty > maxVector.getY()) {
                     maxVector.setY(player.uncertaintyHandler.thisTickSlimeBlockUncertainty);
@@ -726,6 +740,14 @@ public class PredictionEngine {
             box.expandToAbsoluteCoordinates(0, box.maxY, 0);
         }
 
+        if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_2)
+                && player.uncertaintyHandler.influencedBySlime() && !vector.isKnockback() && !vector.isExplosion()) {
+            Vector3dm carried = carriedVelocity(vector);
+            if (carried != null) {
+                box.combineToMinimum(vector.vector.getX() - 0.6 * carried.getX(), box.minY, vector.vector.getZ() - 0.6 * carried.getZ());
+            }
+        }
+
         // Alright, so hard lerping entities are a pain to support.
         // A transaction splits with interpolation and suddenly your predictions are off by 20 blocks due to a collision not being seen
         // Or the player is on 1.9+ so you have no idea where the entity actually is.
@@ -766,7 +788,7 @@ public class PredictionEngine {
         // TODO: Attempt to fix mojang's netcode here
         if (player.uncertaintyHandler.lastVehicleSwitch.hasOccurredSince(1)) {
             float airDrag = BlockProperties.getModifiedAirDrag(0.91F, player);
-            double trueFriction = player.lastOnGround ? player.friction * airDrag : airDrag;
+            double trueFriction = player.lastOnGround ? player.friction : airDrag;
             if (player.wasTouchingLava) trueFriction = 0.5;
             if (player.wasTouchingWater) trueFriction = 0.96;
 

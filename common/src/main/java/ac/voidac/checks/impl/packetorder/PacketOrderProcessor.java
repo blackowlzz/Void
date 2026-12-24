@@ -5,6 +5,7 @@ import ac.voidac.checks.type.PacketCheck;
 import ac.voidac.player.VoidPlayer;
 import ac.voidac.utils.math.VoidMath;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
+import com.github.retrooper.packetevents.manager.server.ServerVersion;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
@@ -52,7 +53,8 @@ public final class PacketOrderProcessor extends Check implements PacketCheck {
 
         // action 2 only means "opened the inventory" on old clients. 26.1 reuses
         // the same byte to ask for gamerule values, which is not the same thing at all
-        if (packetType == PacketType.Play.Client.CLIENT_STATUS && isLegacyInventoryClient()) {
+        if (packetType == PacketType.Play.Client.CLIENT_STATUS && isLegacyInventoryClient()
+                && event.getServerVersion().isOlderThan(ServerVersion.V_1_12)) {
             if (new WrapperPlayClientClientStatus(event).getAction() == WrapperPlayClientClientStatus.Action.OPEN_INVENTORY_ACHIEVEMENT) {
                 openingInventory = true;
             }

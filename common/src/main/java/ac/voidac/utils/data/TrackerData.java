@@ -10,6 +10,7 @@ public class TrackerData {
     private EntityType entityType;
     private int lastTransactionHung;
     private int legacyPointEightMountedUpon;
+    private boolean serverOnGround;
 
     public TrackerData(double x, double y, double z, float xRot, float yRot, EntityType entityType, int lastTransactionHung) {
         this.x = x;

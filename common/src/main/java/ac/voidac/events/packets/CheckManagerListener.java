@@ -2,6 +2,7 @@ package ac.voidac.events.packets;
 
 import ac.voidac.VoidAPI;
 import ac.voidac.player.VoidPlayer;
+import ac.voidac.predictionengine.PlayerBaseTick;
 import ac.voidac.utils.anticheat.update.*;
 import ac.voidac.utils.blockplace.BlockPlaceResult;
 import ac.voidac.utils.blockplace.ConsumesBlockPlace;
@@ -10,6 +11,7 @@ import ac.voidac.utils.data.*;
 import ac.voidac.utils.inventory.Inventory;
 import ac.voidac.utils.latency.CompensatedWorld;
 import ac.voidac.utils.math.VectorUtils;
+import ac.voidac.utils.math.VoidMath;
 import ac.voidac.utils.nmsutil.*;
 import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.event.PacketListenerAbstract;
@@ -80,6 +82,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
                 // Powder snow, lava, and water all behave like placing normal blocks after checking for waterlogging (replace clicked always false though)
                 blockPlace.replaceClicked = false;
                 blockPlace.set(toPlace);
+                resyncUseItemBlock(player, blockPlace.getPlacedBlockPos(), sequence);
             }
 
             if (player.gamemode != GameMode.CREATIVE) {
@@ -118,14 +121,38 @@ public class CheckManagerListener extends PacketListenerAbstract {
             // Less than 15 milliseconds ago means this is likely (fix all look vectors being a tick behind server sided)
             // Or mojang had the idle packet... for the 1.7/1.8 clients
             // No idle packet on 1.9+
+            final float beforeYaw = player.yaw;
+            final float beforePitch = player.pitch;
             if ((now - player.lastBlockPlaceUseItem < 15 || player.getClientVersion().isOlderThan(ClientVersion.V_1_9)) && hasLook) {
                 player.yaw = yaw;
                 player.pitch = pitch;
             }
 
+            if (hasLook && (beforeYaw != yaw || beforePitch != pitch) && snapshot.wrapper() instanceof WrapperPlayClientUseItem use) {
+                boolean tookNew = player.yaw == yaw && player.pitch == pitch;
+                resyncUseItemRay(player, use, tookNew ? beforeYaw : yaw, tookNew ? beforePitch : pitch);
+            }
+
+            final float lookYaw = player.yaw;
+            final float lookPitch = player.pitch;
+            boolean packetRotation = false;
+            if (snapshot.wrapper() instanceof WrapperPlayClientUseItem useItem
+                    && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21)
+                    && PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_1_21)
+                    && Float.isFinite(useItem.getYaw()) && Float.isFinite(useItem.getPitch())) {
+                packetRotation = true;
+                player.yaw = useItem.getYaw();
+                player.pitch = VoidMath.clamp(useItem.getPitch(), -90, 90);
+            }
+
             player.compensatedWorld.startPredicting();
             handleBlockPlaceOrUseItem(snapshot.wrapper(), player);
             player.compensatedWorld.stopPredicting(snapshot.wrapper());
+
+            if (packetRotation) {
+                player.yaw = lookYaw;
+                player.pitch = lookPitch;
+            }
 
             player.x = lastX;
             player.y = lastY;
@@ -134,7 +161,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
         }
     }
 
-    public static void handleQueuedBreaks(VoidPlayer player, boolean hasLook, float pitch, float yaw, long now) {
+    public static void handleQueuedBreaks(VoidPlayer player, boolean hasLook, float pitch, float yaw) {
         BlockBreak blockBreak;
         while ((blockBreak = player.queuedBreaks.poll()) != null) {
             double lastX = player.x;
@@ -152,10 +179,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
                 player.z = posFromVehicle.getZ();
             }
 
-            // Less than 15 milliseconds ago means this is likely (fix all look vectors being a tick behind server sided)
-            // Or mojang had the idle packet... for the 1.7/1.8 clients
-            // No idle packet on 1.9+
-            if ((now - player.lastBlockBreak < 15 || player.getClientVersion().isOlderThan(ClientVersion.V_1_9)) && hasLook) {
+            if (hasLook) {
                 player.yaw = yaw;
                 player.pitch = pitch;
             }
@@ -166,6 +190,35 @@ public class CheckManagerListener extends PacketListenerAbstract {
             player.y = lastY;
             player.z = lastZ;
         }
+    }
+
+    private static void resyncUseItemBlock(VoidPlayer player, Vector3i pos, int sequence) {
+        if (player.getClientVersion().isNewerThan(ClientVersion.V_1_18_2)) return;
+        player.resyncPosition(pos, sequence);
+    }
+
+    private static void resyncUseItemRay(VoidPlayer player, WrapperPlayClientUseItem use, float yaw, float pitch) {
+        if (player.getClientVersion().isNewerThan(ClientVersion.V_1_18_2)) return;
+        ItemType item = (use.getHand() == InteractionHand.MAIN_HAND ? player.inventory.getHeldItem() : player.inventory.getOffHand()).getType();
+        boolean fills = Materials.transformBucketMaterial(item) != null;
+        if (!fills && item != ItemTypes.BUCKET && item != ItemTypes.LILY_PAD) return;
+
+        final float lookYaw = player.yaw;
+        final float lookPitch = player.pitch;
+        player.yaw = yaw;
+        player.pitch = pitch;
+        HitData data = fills
+                ? WorldRayTrace.getNearestBlockHitResult(player, StateTypes.AIR, false, true, true)
+                : WorldRayTrace.getNearestBlockHitResult(player, null, true, false, true);
+        player.yaw = lookYaw;
+        player.pitch = lookPitch;
+        if (data == null) return;
+
+        Vector3i pos = data.position();
+        BlockFace face = data.closestDirection();
+        resyncUseItemBlock(player, pos, use.getSequence());
+        if (fills) resyncUseItemBlock(player, pos.add(face.getModX(), face.getModY(), face.getModZ()), use.getSequence());
+        if (item == ItemTypes.LILY_PAD) resyncUseItemBlock(player, pos.add(0, 1, 0), use.getSequence());
     }
 
     private static void handleUseItem(VoidPlayer player, ItemStack placedWith, InteractionHand hand, int sequence) {
@@ -321,6 +374,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
             if (!placed) {
                 blockPlace.set(StateTypes.AIR);
             }
+            resyncUseItemBlock(player, data.position(), sequence);
 
             if (player.gamemode != GameMode.CREATIVE) {
                 player.inventory.markSlotAsResyncing(blockPlace);
@@ -370,6 +424,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
                 pos = pos.add(0, 1, 0);
 
                 blockPlace.set(pos, StateTypes.LILY_PAD.createBlockState(CompensatedWorld.blockVersion));
+                resyncUseItemBlock(player, pos, sequence);
 
                 if (player.gamemode != GameMode.CREATIVE) {
                     player.inventory.markSlotAsResyncing(blockPlace);
@@ -517,6 +572,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
         // The player flagged crasher or timer checks, therefore we must protect predictions against these attacks
         if (event.isCancelled() && (teleportConfirm != null || WrapperPlayClientPlayerFlying.isFlying(event.getPacketType()) || event.getPacketType() == PacketType.Play.Client.VEHICLE_MOVE)) {
             player.packetStateData.cancelDuplicatePacket = false;
+            player.packetStateData.lastPacketWasOnePointSeventeenDuplicate = false;
             player.packetStateData.lastPacketWasTeleport = false;
             return;
         }
@@ -650,6 +706,8 @@ public class CheckManagerListener extends PacketListenerAbstract {
                 // Track dash cooldown
                 if (!player.inVehicle()) {
                     player.dashableEntities.tick();
+                    PlayerBaseTick.updatePlayerPose(player);
+                    player.wasSneaking = player.isSneaking;
                 }
             }
             player.packetStateData.didSendMovementBeforeTickEnd = false;
@@ -721,14 +779,15 @@ public class CheckManagerListener extends PacketListenerAbstract {
             player.packetStateData.lastPacketWasOnePointSeventeenDuplicate = true;
 
             if (!player.isIgnoreDuplicatePacketRotation()) {
-                if (player.yaw != location.getYaw() || player.pitch != location.getPitch()) {
+                float clampedPitch = VoidMath.clamp(location.getPitch(), -90, 90);
+                if (player.yaw != location.getYaw() || player.pitch != clampedPitch) {
                     player.lastYaw = player.yaw;
                     player.lastPitch = player.pitch;
                 }
 
                 // Take the pitch and yaw, just in case we were wrong about this being a stupidity packet
                 player.yaw = location.getYaw();
-                player.pitch = location.getPitch();
+                player.pitch = clampedPitch;
             }
 
             player.packetStateData.lastClaimedPosition = location.getPosition();
@@ -746,6 +805,8 @@ public class CheckManagerListener extends PacketListenerAbstract {
             player.uncertaintyHandler.lastPointThree.reset();
         }
 
+        if (hasLook && !player.packetStateData.lastPacketWasTeleport) pitch = VoidMath.clamp(pitch, -90, 90);
+
         // We can't set the look if this is actually the stupidity packet
         // If the last packet wasn't stupid, then ignore this logic
         // If it was stupid, only change the look if it's different
@@ -757,7 +818,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
         }
 
         CheckManagerListener.handleQueuedPlaces(player, hasLook, pitch, yaw, now);
-        CheckManagerListener.handleQueuedBreaks(player, hasLook, pitch, yaw, now);
+        CheckManagerListener.handleQueuedBreaks(player, hasLook, pitch, yaw);
 
         // We can set the new pos after the places
         if (hasPosition) {
@@ -765,7 +826,8 @@ public class CheckManagerListener extends PacketListenerAbstract {
         }
 
         // This stupid mechanic has been measured with 0.03403409022229198 y velocity... DAMN IT MOJANG, use 0.06 to be safe...
-        if (!hasPosition && onGround != player.packetStateData.packetPlayerOnGround && !player.inVehicle()) {
+        if (!hasPosition && !player.packetStateData.lastPacketWasTeleport
+                && onGround != player.packetStateData.packetPlayerOnGround && !player.inVehicle()) {
             // Check for blocks within 0.03 of the player's position before allowing ground to be true - if 0.03
             // Cannot use collisions like normal because stepping messes it up :(
             //
@@ -836,8 +898,6 @@ public class CheckManagerListener extends PacketListenerAbstract {
     }
 
     private static void handleDigging(VoidPlayer player, PacketReceiveEvent event) {
-        player.lastBlockBreak = System.currentTimeMillis();
-
         final WrapperPlayClientPlayerDigging packet = new WrapperPlayClientPlayerDigging(event);
         final DiggingAction action = packet.getAction();
 

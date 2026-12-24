@@ -1,7 +1,9 @@
 package ac.voidac.platform.fabric;
 
 import ac.voidac.platform.api.PlatformServer;
+import ac.voidac.platform.api.player.OfflinePlatformPlayer;
 import ac.voidac.platform.api.sender.Sender;
+import ac.voidac.platform.fabric.player.FabricOfflinePlatformPlayer;
 import com.mojang.authlib.GameProfile;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.commands.CommandSourceStack;
@@ -40,7 +42,8 @@ public abstract class AbstractFabricPlatformServer implements PlatformServer {
     }
 
     @Nullable
-    public GameProfile getProfileByName(String name) {
-        return VoidFabricLoaderPlugin.FABRIC_SERVER.getProfileCache().get(name);
+    public OfflinePlatformPlayer findOfflinePlayer(String name) {
+        GameProfile profile = VoidFabricLoaderPlugin.FABRIC_SERVER.getProfileCache().get(name);
+        return profile == null ? null : new FabricOfflinePlatformPlayer(profile.getId(), profile.getName());
     }
 }

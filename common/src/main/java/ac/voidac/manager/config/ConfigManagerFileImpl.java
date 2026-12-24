@@ -129,7 +129,8 @@ public class ConfigManagerFileImpl implements ConfigManager, BasicReloadable {
         backfillLocalizedDefaults("messages", List.of("verbose-join-reminder", "reloading", "reloaded", "reload-failed", "small-caps-language-warning"));
         addAutoTotemCheck();
         addAntiSpoofCheck();
-        addWallHitCheck();
+        addAlertGroup("WallHit", "WallHit");
+        addAlertGroup("AttributeSwap", "AttributeSwapA");
 
         try {
             config.loadAll();
@@ -404,51 +405,52 @@ public class ConfigManagerFileImpl implements ConfigManager, BasicReloadable {
         }
     }
 
-    private void addWallHitCheck() {
+    private void addAlertGroup(String group, String checkName) {
         File file = getConfigFile("punishments.yml");
         if (!file.exists()) return;
         try {
             String before = Files.readString(file.toPath());
-            String after = ensureWallHitPunishments(before);
+            String after = ensureAlertGroup(before, group, checkName);
             if (before.equals(after)) return;
-            var backup = file.toPath().resolveSibling("punishments.yml.before-wallhit.bak");
+            var backup = file.toPath().resolveSibling("punishments.yml.before-" + group.toLowerCase(Locale.ROOT) + ".bak");
             if (!Files.exists(backup)) Files.copy(file.toPath(), backup);
-            var temporary = Files.createTempFile(file.toPath().getParent(), "punishments-wallhit-", ".tmp");
+            var temporary = Files.createTempFile(file.toPath().getParent(), "punishments-" + group.toLowerCase(Locale.ROOT) + "-", ".tmp");
             try {
                 Files.writeString(temporary, after);
                 Files.move(temporary, file.toPath(), StandardCopyOption.REPLACE_EXISTING);
             } finally {
                 Files.deleteIfExists(temporary);
             }
-            LogUtil.info("Added the WallHit alert group to punishments.yml");
+            LogUtil.info("Added the " + group + " alert group to punishments.yml");
         } catch (IOException e) {
-            LogUtil.warn("Failed to add the WallHit punishment group: " + e.getMessage());
+            LogUtil.warn("Failed to add the " + group + " punishment group: " + e.getMessage());
         }
     }
 
-    static String ensureWallHitPunishments(String input) {
+    static String ensureAlertGroup(String input, String group, String checkName) {
+        String check = checkName.toLowerCase(Locale.ROOT);
         try {
             Object document = new Yaml(new SafeConstructor(new LoaderOptions())).load(input);
             if (!(document instanceof Map<?, ?> root)
                     || !(root.get("Punishments") instanceof Map<?, ?> groups)) return input;
             for (var entry : groups.entrySet()) {
-                if ("WallHit".equalsIgnoreCase(String.valueOf(entry.getKey()))) return input;
-                if (!(entry.getValue() instanceof Map<?, ?> group)
-                        || !(group.get("checks") instanceof List<?> checks)) continue;
+                if (group.equalsIgnoreCase(String.valueOf(entry.getKey()))) return input;
+                if (!(entry.getValue() instanceof Map<?, ?> settings)
+                        || !(settings.get("checks") instanceof List<?> checks)) continue;
                 for (Object value : checks) {
                     if (!(value instanceof String selector)) continue;
                     selector = selector.toLowerCase(Locale.ROOT);
                     if (selector.startsWith("!")) selector = selector.substring(1);
-                    if ("wallhit".contains(selector) || "unknown".contains(selector)) return input;
+                    if (check.contains(selector) || "unknown".contains(selector)) return input;
                 }
             }
             var rootLine = Pattern.compile("(?m)^Punishments:[ \\t]*(?:#.*)?\\r?$").matcher(input);
             if (!rootLine.find()) return input;
             String newline = input.contains("\r\n") ? "\r\n" : "\n";
             String block = String.join(newline,
-                    "  WallHit:",
+                    "  " + group + ":",
                     "    remove-violations-after: 300",
-                    "    checks: [WallHit]",
+                    "    checks: [" + group + "]",
                     "    commands:",
                     "      - \"1:1 [alert]\"",
                     "      - \"1:1 [log]\"",

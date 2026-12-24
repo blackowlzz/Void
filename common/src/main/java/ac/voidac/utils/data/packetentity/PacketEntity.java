@@ -207,6 +207,12 @@ public class PacketEntity extends TypedPacketEntity {
         return passengers.contains(entity);
     }
 
+    public PacketEntity getRootVehicle() {
+        PacketEntity root = this;
+        while (root.riding != null) root = root.riding;
+        return root;
+    }
+
     public void mount(PacketEntity vehicle) {
         if (riding != null) eject();
         vehicle.passengers.add(this);
@@ -241,8 +247,7 @@ public class PacketEntity extends TypedPacketEntity {
     }
 
     public OptionalInt getPotionEffectLevel(PotionType effect) {
-        final int amplifier = potionsMap == null ? -1 : potionsMap.getInt(effect);
-        return amplifier == -1 ? OptionalInt.empty() : OptionalInt.of(amplifier);
+        return hasPotionEffect(effect) ? OptionalInt.of(potionsMap.getInt(effect)) : OptionalInt.empty();
     }
 
     public boolean hasPotionEffect(PotionType effect) {
@@ -252,7 +257,6 @@ public class PacketEntity extends TypedPacketEntity {
     public void addPotionEffect(PotionType effect, int amplifier) {
         if (potionsMap == null) {
             potionsMap = new Object2IntOpenHashMap<>();
-            potionsMap.defaultReturnValue(-1);
         }
         potionsMap.put(effect, amplifier);
     }

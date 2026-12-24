@@ -81,8 +81,9 @@ dependencies {
         isTransitive = false // messes with guava otherwise
     }
 
-    compileOnly(libs.floodgate.api)
+    compileOnly(libs.floodgate.api) { isTransitive = false }
     compileOnly(libs.viaversion)
+    compileOnly(libs.viabackwards)
     compileOnly(libs.netty)
     testImplementation(testlibs.junitJupiter)
     testImplementation("com.github.retrooper:packetevents-netty-common:${libs.versions.packetevents.get()}")

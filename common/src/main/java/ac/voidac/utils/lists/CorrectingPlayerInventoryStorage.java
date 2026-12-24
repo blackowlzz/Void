@@ -94,6 +94,11 @@ public class CorrectingPlayerInventoryStorage extends InventoryStorage {
         }
     }
 
+    private boolean isServerChangeInFlight(int slot) {
+        Integer transaction = serverIsCurrentlyProcessingThesePredictions.get(slot);
+        return transaction != null && player.lastTransactionReceived.get() <= transaction;
+    }
+
     /**
      * Checks that the specified slot is in sync with the server's and resyncs if needed.
      * @param slot the slot to check
@@ -128,8 +133,9 @@ public class CorrectingPlayerInventoryStorage extends InventoryStorage {
             Map.Entry<Integer, Integer> entry = it.next();
             // If x ticks have passed, check the slot is equal to the server slot and remove
             if (entry.getValue() <= tickID) {
+                if (isServerChangeInFlight(entry.getKey()) && tickID - entry.getValue() < 40) continue;
                 checkThatBukkitIsSynced(entry.getKey());
-                it.remove();
+                pendingFinalizedSlot.remove(entry.getKey(), entry.getValue());
             }
         }
 

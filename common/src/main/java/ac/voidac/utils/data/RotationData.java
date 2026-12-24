@@ -1,5 +1,7 @@
 package ac.voidac.utils.data;
 
+import ac.voidac.utils.math.VoidMath;
+import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.ToString;
@@ -26,6 +28,15 @@ public final class RotationData {
         this.relativeYaw = relativeYaw;
         this.relativePitch = relativePitch;
         this.transaction = transaction;
+    }
+
+    public static RotationData fromServer(ClientVersion version, float yaw, float pitch, boolean relativeYaw, boolean relativePitch, int transaction) {
+        if (!relativePitch) {
+            if (version.isOlderThan(ClientVersion.V_1_21_9)) pitch %= 360.0F;
+            pitch = VoidMath.clamp(pitch, -90.0F, 90.0F);
+        }
+
+        return new RotationData(yaw, pitch, relativeYaw, relativePitch, transaction);
     }
 
     @Contract(mutates = "this")

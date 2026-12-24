@@ -347,7 +347,7 @@ public enum BlockPlaceResult {
         // No valid locations
         if (!primaryValid) return;
 
-        WrappedBlockState toPlace = StateTypes.POINTED_DRIPSTONE.createBlockState(CompensatedWorld.blockVersion);
+        WrappedBlockState toPlace = place.material.createBlockState(CompensatedWorld.blockVersion);
         toPlace.setVerticalDirection(VerticalDirection.valueOf(primaryDir.name())); // This block is facing UPWARDS as placed on the top face
 
         // We then have to calculate the thickness of the dripstone
@@ -362,7 +362,7 @@ public enum BlockPlaceResult {
         Dripstone.update(player, toPlace, placedPos.getX(), placedPos.getY(), placedPos.getZ(), place.isSecondaryUse());
 
         place.set(toPlace);
-    }, ItemTypes.POINTED_DRIPSTONE),
+    }, ItemTypes.POINTED_DRIPSTONE, ItemTypes.SULFUR_SPIKE),
 
     CACTUS((player, place) -> {
         for (BlockFace face : BlockPlace.BY_2D) {
@@ -1096,6 +1096,29 @@ public enum BlockPlaceResult {
         }
     }, ItemTypes.COMMAND_BLOCK, ItemTypes.CHAIN_COMMAND_BLOCK, ItemTypes.REPEATING_COMMAND_BLOCK,
             ItemTypes.JIGSAW, ItemTypes.STRUCTURE_BLOCK),
+
+    CONCRETE_POWDER((player, place) -> {
+        ClientVersion version = player.getClientVersion();
+        if (version.isOlderThan(ClientVersion.V_1_13)) {
+            place.set();
+            return;
+        }
+
+        boolean hardens = Materials.isWater(version, place.getExistingBlockData());
+        if (!hardens) {
+            for (BlockFace face : BlockFace.values()) {
+                if (face == BlockFace.DOWN || face == BlockFace.OTHER) continue;
+
+                WrappedBlockState neighbor = place.getDirectionalState(face);
+                if (Materials.isWater(version, neighbor) && !place.isFullFace(face)) {
+                    hardens = true;
+                    break;
+                }
+            }
+        }
+
+        place.set(hardens ? Materials.hardenedConcrete(place.material) : place.material);
+    }, ItemTags.CONCRETE_POWDERS),
 
     NO_DATA((player, place) -> place.set(place.material), ItemTypes.AIR);
 

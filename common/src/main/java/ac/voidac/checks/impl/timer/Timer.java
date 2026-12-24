@@ -11,6 +11,10 @@ import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
 
 @CheckData(name = "Timer", stableKey = "void.timer.timer", configName = "TimerA", setback = 10)
 public class Timer extends Check implements PacketCheck {
+    private static final long JOIN_CATCH_UP_WINDOW = 5_000_000_000L;
+    private static final long MAX_CLIENT_CATCH_UP = 500_000_000L;
+
+    private long firstTickTime;
     protected long timerBalanceRealTime = 0;
 
     // Default value is real time minus max keep-alive time
@@ -64,6 +68,7 @@ public class Timer extends Check implements PacketCheck {
 
         if (!shouldCountPacketForTimer(event.getPacketType())) return;
 
+        if (firstTickTime == 0) firstTickTime = System.nanoTime();
         hasGottenMovementAfterTransaction = true;
         timerBalanceRealTime += 50e6;
 
@@ -92,7 +97,12 @@ public class Timer extends Check implements PacketCheck {
     }
 
     protected void limitFallBehind() {
-        timerBalanceRealTime = Math.max(timerBalanceRealTime, lastMovementPlayerClock - clockDrift);
+        timerBalanceRealTime = Math.max(timerBalanceRealTime, lastMovementPlayerClock - getAllowedDrift());
+    }
+
+    protected long getAllowedDrift() {
+        boolean catchingUpAfterJoin = System.nanoTime() - firstTickTime < JOIN_CATCH_UP_WINDOW;
+        return catchingUpAfterJoin ? clockDrift + MAX_CLIENT_CATCH_UP : clockDrift;
     }
 
     public boolean checkForTransaction(PacketTypeCommon packetType) {

@@ -77,9 +77,10 @@ public class PacketPlayerAttack extends PacketListenerAbstract {
 
         if (event.getPacketType() == PacketType.Play.Client.SPECTATE_ENTITY) {
             VoidPlayer player = VoidAPI.INSTANCE.getPlayerDataManager().getPlayer(event.getUser());
-            if (player == null) return;
+            if (player == null || player.gamemode != GameMode.SPECTATOR) return;
 
             WrapperPlayClientSpectateEntity packet = new WrapperPlayClientSpectateEntity(event);
+            if (!packet.hasEntityId()) return;
             onAttack(event, player, packet.getEntityId());
         }
     }
@@ -98,8 +99,7 @@ public class PacketPlayerAttack extends PacketListenerAbstract {
         ItemStack heldItem = player.inventory.getHeldItem();
         PacketEntity entity = player.compensatedEntities.getEntity(entityId);
 
-        if (entity != null && (!entity.isLivingEntity || entity.type == EntityTypes.PLAYER || entity.type == EntityTypes.PAINTING
-                || entity.type == EntityTypes.ENDER_DRAGON && player.getClientVersion().isOlderThan(ClientVersion.V_1_21_2))) {
+        if (shouldPredictAttackSlow(player, entity)) {
             int knockbackLevel = player.getClientVersion().isOlderThan(ClientVersion.V_1_21) && heldItem != null
                     ? heldItem.getEnchantmentLevel(EnchantmentTypes.KNOCKBACK)
                     : 0;
@@ -141,6 +141,15 @@ public class PacketPlayerAttack extends PacketListenerAbstract {
         if (player.gamemode != GameMode.SPECTATOR) {
             player.attackCooldown.reset();
         }
+    }
+
+    private static boolean shouldPredictAttackSlow(VoidPlayer player, PacketEntity entity) {
+        if (entity == null) return false;
+        if (EntityTypes.isTypeInstanceOf(entity.type, EntityTypes.ABSTRACT_HANGING)) return false;
+        if (entity.type == EntityTypes.INTERACTION) return false;
+
+        return !entity.isLivingEntity || entity.type == EntityTypes.PLAYER
+                || entity.type == EntityTypes.ENDER_DRAGON && player.getClientVersion().isOlderThan(ClientVersion.V_1_21_2);
     }
 
     private boolean isInvalidEntity(PacketReceiveEvent event, VoidPlayer player, int entityId) {

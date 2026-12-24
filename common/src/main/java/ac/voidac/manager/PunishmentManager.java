@@ -133,7 +133,7 @@ public class PunishmentManager implements ConfigReloadable {
         // Feed every flag to the optimizer when it is running.  No-op when stopped.
         VoidAPI.INSTANCE.getThresholdOptimizer().recordFlag(player, check, (int) Math.floor(check.violations));
 
-        if (check.isKillauraDedicated()) return sendDedicatedAlert(check, verbose);
+        if (check.isAlertOnly()) return sendDedicatedAlert(check, verbose);
 
         // Check commands
         for (PunishGroup group : groups) {
@@ -142,6 +142,7 @@ public class PunishmentManager implements ConfigReloadable {
                 final int violationCount = group.violations.size();
                 for (ParsedCommand command : group.commands) {
                     boolean printsVerbose = command.command.equals("[alert]") && VoidAPI.INSTANCE.getAlertManager().hasVerboseListeners();
+                    boolean shouldRun = command.recordFlag(violationCount);
                     if (!printsVerbose && violationCount < command.threshold) continue;
 
                     String cmd = replaceAlertPlaceholders(command.command, vl, check, verbose);
@@ -156,10 +157,7 @@ public class PunishmentManager implements ConfigReloadable {
                     }
 
                     if (violationCount >= command.threshold) {
-                        // 0 means execute once
-                        // Any other number means execute every X interval
-                        boolean inInterval = command.interval == 0 ? (command.executeCount == 0) : (violationCount % command.interval == 0);
-                        if (inInterval) {
+                        if (shouldRun) {
                             if (COMMAND_CHANNEL.fire(player, check, verbose, cmd)) continue;
 
                             switch (command.command) {
@@ -198,8 +196,6 @@ public class PunishmentManager implements ConfigReloadable {
                                 );
                             }
                         }
-
-                        command.executeCount++;
                     }
                 }
             }
@@ -229,7 +225,7 @@ public class PunishmentManager implements ConfigReloadable {
     }
 
     public void handleAutoPunish(Check check) {
-        if (!VoidAPI.INSTANCE.getConfigManager().isAutoPunishEnabled() || check.isKillauraDedicated()) {
+        if (!VoidAPI.INSTANCE.getConfigManager().isAutoPunishEnabled() || check.isAlertOnly()) {
             return;
         }
 
@@ -395,7 +391,7 @@ public class PunishmentManager implements ConfigReloadable {
     }
 
     public void handleViolation(Check check) {
-        if (check.isKillauraDedicated()) return;
+        if (check.isAlertOnly()) return;
 
         for (PunishGroup group : groups) {
             if (group.checks.contains(check)) {
@@ -431,10 +427,27 @@ class PunishGroup {
     public final int removeViolationsAfter; // time to remove violations after in milliseconds
 }
 
-@RequiredArgsConstructor
 class ParsedCommand {
     public final int threshold;
     public final int interval;
     public final String command;
-    public int executeCount;
+    private boolean armed = true;
+    private int flagsSinceRun;
+
+    public ParsedCommand(int threshold, int interval, String command) {
+        this.threshold = threshold;
+        this.interval = interval;
+        this.command = command;
+    }
+
+    boolean recordFlag(int violationCount) {
+        flagsSinceRun++;
+        if (interval > 0 && violationCount <= 1) armed = true;
+        if (violationCount < threshold) return false;
+        if (!armed && (interval == 0 || flagsSinceRun < interval)) return false;
+
+        armed = false;
+        flagsSinceRun = 0;
+        return true;
+    }
 }

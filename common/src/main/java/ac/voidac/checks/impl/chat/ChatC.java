@@ -6,6 +6,7 @@ import ac.voidac.checks.CheckData;
 import ac.voidac.checks.impl.multiactions.MultiActionsC;
 import ac.voidac.checks.type.PacketCheck;
 import ac.voidac.player.VoidPlayer;
+import ac.voidac.utils.anticheat.LogUtil;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientChatCommand;
@@ -15,6 +16,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 
 @CheckData(name = "ChatC", stableKey = "void.chat.moving_while_chatting", description = "Moving while chatting", experimental = true)
 public class ChatC extends Check implements PacketCheck {
@@ -57,6 +59,11 @@ public class ChatC extends Check implements PacketCheck {
     @Override
     public void onReload(ConfigManager config) {
         String regexString = config.getStringElse(getConfigName() + ".exempt-regex", null);
-        exemptRegex = regexString == null ? null : Pattern.compile(regexString).asMatchPredicate();
+        try {
+            exemptRegex = regexString == null ? null : Pattern.compile(regexString).asMatchPredicate();
+        } catch (PatternSyntaxException e) {
+            exemptRegex = null;
+            LogUtil.warn("Invalid regex in " + getConfigName() + ".exempt-regex, ignoring \"" + regexString + "\": " + e.getDescription());
+        }
     }
 }

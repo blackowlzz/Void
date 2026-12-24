@@ -29,16 +29,22 @@ public final class AlertManagerImpl implements AlertManager, ConfigReloadable, S
     private static @NotNull PlatformServer platformServer;
 
     private enum AlertType {
-        NORMAL, VERBOSE, BRAND;
+        NORMAL("void.alerts"), VERBOSE("void.verbose"), BRAND("void.brand");
 
+        private final String permission;
         public String enableMessage;
         public String disableMessage;
         public final Set<PlatformPlayer> players = new CopyOnWriteArraySet<>();
         public boolean console;
+        public boolean inGame = true;
+
+        AlertType(String permission) {
+            this.permission = permission;
+        }
 
         @Contract(pure = true)
         public boolean hasListeners() {
-            return !players.isEmpty() || console;
+            return inGame && !players.isEmpty() || console;
         }
 
         @Contract(pure = true)
@@ -52,7 +58,7 @@ public final class AlertManagerImpl implements AlertManager, ConfigReloadable, S
          * @return listeners this message was sent to, null means console
          */
         public Set<@Nullable PlatformPlayer> send(Component component, @Nullable Set<@Nullable PlatformPlayer> excluding) {
-            HashSet<PlatformPlayer> listeners = new HashSet<>(players);
+            HashSet<PlatformPlayer> listeners = inGame ? new HashSet<>(players) : new HashSet<>();
             if (excluding != null) {
                 listeners.removeAll(excluding);
             }
@@ -80,6 +86,13 @@ public final class AlertManagerImpl implements AlertManager, ConfigReloadable, S
     public void reload(ConfigManager config) {
         setConsoleAlertsEnabled(config.getBooleanElse("alerts.print-to-console", true), true);
         setConsoleVerboseEnabled(config.getBooleanElse("verbose.print-to-console", false), true);
+
+        boolean inGame = config.getBooleanElse("alerts.print-to-players", true);
+        AlertType.NORMAL.inGame = inGame;
+        AlertType.VERBOSE.inGame = inGame;
+        for (AlertType type : AlertType.values()) {
+            type.players.removeIf(player -> !player.hasPermission(type.permission));
+        }
 
         AlertType.NORMAL.enableMessage = config.getStringElse("alerts-enabled", "%prefix% &7The void stirs, alerts are awake.");
         AlertType.NORMAL.disableMessage = config.getStringElse("alerts-disabled", "%prefix% &7The void falls still, alerts are silent.");

@@ -513,6 +513,10 @@ public class PacketEntityReplication extends Check implements PacketCheck {
 
     private void trackServerOnGround(PacketSendEvent event, int entityId, boolean onGround) {
         if (event.isCancelled()) return;
+        TrackerData data = player.compensatedEntities.getTrackedEntity(entityId);
+        if (data == null || data.isServerOnGround() == onGround) return;
+        data.setServerOnGround(onGround);
+
         player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> {
             PacketEntity entity = player.compensatedEntities.getEntity(entityId);
             if (entity != null) {
@@ -677,9 +681,9 @@ public class PacketEntityReplication extends Check implements PacketCheck {
                 (player.compensatedEntities.serverPlayerVehicle != null && entityID == player.compensatedEntities.serverPlayerVehicle);
     }
 
-    public void onEndOfTickEvent() {
-        // Only send a transaction at the end of the tick if we are tracking players
-        player.sendTransaction(true); // We injected before vanilla flushes :) we don't need to flush
+    public void onEndOfTickEvent(boolean async, boolean flush) {
+        player.sendTransaction(async);
+        if (flush) player.user.flushPackets();
     }
 
     public void tickStartTick() {

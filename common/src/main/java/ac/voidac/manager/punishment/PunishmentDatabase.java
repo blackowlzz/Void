@@ -41,6 +41,7 @@ public final class PunishmentDatabase {
             connection = DriverManager.getConnection("jdbc:sqlite:" + dbFile.getAbsolutePath());
             applyPragmas();
             createTables();
+            createNameIndexes();
             nextId = readMaxId() + 1;
             LogUtil.info("[PunishmentDB] Initialized: " + (nextId - 1) + " existing records.");
         } catch (Exception e) {
@@ -300,7 +301,6 @@ public final class PunishmentDatabase {
                     + "timestamp     INTEGER NOT NULL"
                     + ")");
             s.executeUpdate("CREATE INDEX IF NOT EXISTS idx_punishments_uuid ON " + TABLE + "(uuid)");
-            s.executeUpdate("CREATE INDEX IF NOT EXISTS idx_punishments_name ON " + TABLE + "(LOWER(player_name))");
             s.executeUpdate("CREATE TABLE IF NOT EXISTS void_active_bans ("
                     + "uuid        TEXT PRIMARY KEY,"
                     + "player_name TEXT NOT NULL,"
@@ -309,11 +309,19 @@ public final class PunishmentDatabase {
                     + "ban_id      TEXT NOT NULL,"
                     + "timestamp   INTEGER NOT NULL"
                     + ")");
-            s.executeUpdate("CREATE INDEX IF NOT EXISTS idx_active_bans_name ON void_active_bans(LOWER(player_name))");
             s.executeUpdate("CREATE TABLE IF NOT EXISTS void_proxy_bans ("
                     + "uuid   TEXT PRIMARY KEY,"
                     + "ban_id TEXT NOT NULL"
                     + ")");
+        }
+    }
+
+    private void createNameIndexes() {
+        try (Statement s = connection.createStatement()) {
+            s.executeUpdate("CREATE INDEX IF NOT EXISTS idx_punishments_name ON " + TABLE + "(LOWER(player_name))");
+            s.executeUpdate("CREATE INDEX IF NOT EXISTS idx_active_bans_name ON void_active_bans(LOWER(player_name))");
+        } catch (SQLException e) {
+            LogUtil.info("[PunishmentDB] SQLite engine without expression indexes, name lookups will scan the table.");
         }
     }
 

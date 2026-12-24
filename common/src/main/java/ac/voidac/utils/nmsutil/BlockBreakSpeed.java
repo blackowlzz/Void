@@ -59,9 +59,26 @@ public class BlockBreakSpeed {
             StateTypes.VAULT
     );
 
+    private static final Set<StateType> OLD_INFESTED_BLOCKS = Sets.newHashSet(
+            StateTypes.INFESTED_STONE,
+            StateTypes.INFESTED_COBBLESTONE,
+            StateTypes.INFESTED_STONE_BRICKS,
+            StateTypes.INFESTED_MOSSY_STONE_BRICKS,
+            StateTypes.INFESTED_CRACKED_STONE_BRICKS,
+            StateTypes.INFESTED_CHISELED_STONE_BRICKS
+    );
+
     private static final boolean SERVER_USES_COMPONENTS_AND_RULES = PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_1_20_5);
 
     record ToolSpeedData(float speedMultiplier, boolean isCorrectToolForDrop) {
+    }
+
+    public static boolean couldInstantlyBreakBlock(VoidPlayer player, StateType block) {
+        for (int i = 0; i < 9; i++) {
+            if (getBlockDamage(player, player.inventory.inventory.getHotbar(i), block) >= 1) return true;
+        }
+
+        return false;
     }
 
     public static double getBlockDamage(VoidPlayer player, WrappedBlockState block) {
@@ -96,6 +113,19 @@ public class BlockBreakSpeed {
             blockHardness = 0.5f;
         }
 
+        if ((block == StateTypes.END_STONE_BRICKS || block == StateTypes.END_STONE_BRICK_STAIRS || block == StateTypes.END_STONE_BRICK_SLAB
+                || block == StateTypes.END_STONE_BRICK_WALL) && player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_14_4)) {
+            blockHardness = 0.8f;
+        }
+
+        if (OLD_INFESTED_BLOCKS.contains(block)) {
+            if (player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_12_2)) {
+                blockHardness = 0.75f;
+            } else if (player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_16_4)) {
+                blockHardness = 0;
+            }
+        }
+
         if (blockHardness == -1) return 0; // Unbreakable block
 
         final ToolSpeedData toolSpeedData;
@@ -106,6 +136,7 @@ public class BlockBreakSpeed {
         }
 
         final float speedMultiplier = getSpeedMultiplierFromToolData(player, tool, toolSpeedData);
+        if (!(speedMultiplier > 0.0F)) return 0;
 
         final boolean canHarvest = !block.isRequiresCorrectTool() || toolSpeedData.isCorrectToolForDrop
                 // temporary hardcode to workaround PE bug https://github.com/retrooper/packetevents/issues/1217
@@ -132,12 +163,16 @@ public class BlockBreakSpeed {
             }
         }
 
-        OptionalInt digSpeed = player.compensatedEntities.getPotionLevelForSelfPlayer(PotionTypes.HASTE);
-        OptionalInt conduit = player.compensatedEntities.getPotionLevelForSelfPlayer(PotionTypes.CONDUIT_POWER);
+        OptionalInt haste = player.compensatedEntities.getPotionLevelForSelfPlayer(PotionTypes.HASTE);
+        OptionalInt conduit = player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_13)
+                ? player.compensatedEntities.getPotionLevelForSelfPlayer(PotionTypes.CONDUIT_POWER)
+                : OptionalInt.empty();
 
-        if (digSpeed.isPresent() || conduit.isPresent()) {
-            int hasteLevel = Math.max(digSpeed.isEmpty() ? 0 : digSpeed.getAsInt(), conduit.isEmpty() ? 0 : conduit.getAsInt());
-            speedMultiplier *= (float) (1 + (0.2 * (hasteLevel + 1)));
+        if (conduit.isPresent()) {
+            speedMultiplier *= 1.0F + (Math.max(haste.orElse(0), conduit.getAsInt()) + 1) * 0.2F;
+        } else if (haste.isPresent()) {
+            int level = player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_13) ? Math.max(haste.getAsInt(), 0) : haste.getAsInt();
+            speedMultiplier *= 1.0F + (level + 1) * 0.2F;
         }
 
         OptionalInt miningFatigue = player.compensatedEntities.getPotionLevelForSelfPlayer(PotionTypes.MINING_FATIGUE);

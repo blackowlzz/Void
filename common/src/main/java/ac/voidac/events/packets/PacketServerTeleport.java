@@ -4,7 +4,6 @@ import ac.voidac.VoidAPI;
 import ac.voidac.player.VoidPlayer;
 import ac.voidac.utils.data.Pair;
 import ac.voidac.utils.data.RotationData;
-import ac.voidac.utils.math.VoidMath;
 import ac.voidac.utils.math.Location;
 import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.event.PacketListenerAbstract;
@@ -157,9 +156,10 @@ public class PacketServerTeleport extends PacketListenerAbstract {
             }
 
             player.sendTransaction();
-            player.pendingRotations.add(new RotationData(
+            player.pendingRotations.add(RotationData.fromServer(
+                    player.getClientVersion(),
                     packet.getYaw(),
-                    packet.isRelativePitch() ? packet.getPitch() : VoidMath.clamp(packet.getPitch() % 360F, -90F, 90F),
+                    packet.getPitch(),
                     packet.isRelativeYaw(),
                     packet.isRelativePitch(),
                     player.getLastTransactionSent()));

@@ -16,20 +16,13 @@ public class BadPacketsD extends Check implements PacketCheck {
 
     @Override
     public void onPacketReceive(PacketReceiveEvent event) {
-        if (player.packetStateData.lastPacketWasTeleport) return;
+        if (event.isCancelled() || player.packetStateData.lastPacketWasTeleport) return;
 
         if (event.getPacketType() == PacketType.Play.Client.PLAYER_ROTATION || event.getPacketType() == PacketType.Play.Client.PLAYER_POSITION_AND_ROTATION) {
             final float pitch = new WrapperPlayClientPlayerFlying(event).getLocation().getPitch();
-            if (pitch > 90 || pitch < -90) {
-                // Ban.
-                if (flagAndAlert("pitch=" + pitch) && shouldModifyPackets()) {
-                    // prevent other checks from using an invalid pitch
-                    if (player.pitch > 90) player.pitch = 90;
-                    if (player.pitch < -90) player.pitch = -90;
-
-                    event.setCancelled(true);
-                    player.onPacketCancel();
-                }
+            if ((pitch > 90 || pitch < -90) && flagAndAlert("pitch=" + pitch) && shouldModifyPackets()) {
+                event.setCancelled(true);
+                player.onPacketCancel();
             }
         }
     }

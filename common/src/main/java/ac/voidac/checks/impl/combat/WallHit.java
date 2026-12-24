@@ -14,6 +14,7 @@ import ac.voidac.utils.nmsutil.ReachUtils;
 import ac.voidac.utils.nmsutil.WorldRayTrace;
 import com.github.retrooper.packetevents.protocol.attribute.Attributes;
 import com.github.retrooper.packetevents.util.Vector3d;
+import com.github.retrooper.packetevents.util.Vector3i;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import org.jetbrains.annotations.Nullable;
 
@@ -101,9 +102,11 @@ public class WallHit extends Check implements PacketCheck {
                             false, position.x, position.y, position.z).downCast(boxes);
                     HitData closest = null;
                     double closestDistance = distanceSquared - 1.0E-7;
+                    boolean fullBlock = false;
                     for (int i = 0; i < count; i++) {
                         SimpleCollisionBox box = boxes[i];
                         if (box.isFullBlock()) {
+                            fullBlock = true;
                             box = mergeWallBlocks(box, position.x, position.y, position.z, eyes, rayEnd);
                         }
                         if (ReachUtils.isVecInside(box, eyes)) {
@@ -117,6 +120,12 @@ public class WallHit extends Check implements PacketCheck {
                         if (distance < closestDistance) {
                             closestDistance = distance;
                             closest = new HitData(position, intercept.first(), intercept.second(), state);
+                        }
+                    }
+                    if (closest == null && fullBlock) {
+                        Vector3dm sealed = findSealedSeamHit(position, eyes, rayEnd, margin);
+                        if (sealed != null && eyes.distanceSquared(sealed) < closestDistance) {
+                            return new HitData(position, sealed, null, state);
                         }
                     }
                     return closest;
@@ -156,7 +165,7 @@ public class WallHit extends Check implements PacketCheck {
                     break;
                 }
             }
-            if (!covered) return CancellationDecision.INCOMPLETE_COVERAGE;
+            if (!covered && !isCoveredAtSeam(position, eyes, center, target)) return CancellationDecision.INCOMPLETE_COVERAGE;
         }
         return CancellationDecision.BLOCK;
     }
@@ -164,6 +173,22 @@ public class WallHit extends Check implements PacketCheck {
     enum CancellationDecision {
         NOT_CHECKED, CONFIG_DISABLED, PACKET_MODIFICATION_DISABLED, UNCERTAIN_WORLD,
         INSIDE_TARGET, NO_OBSTRUCTION, INCOMPLETE_COVERAGE, BLOCK, CONFIRMED_RAY
+    }
+
+    private @Nullable Vector3dm findSealedSeamHit(Vector3i cell, Vector3dm eyes, Vector3dm end, double margin) {
+        for (WallSeam seam : WallSeam.find(this::isStableFullBlock, cell, eyes, end, margin)) {
+            Vector3dm hit = seam.intercept(eyes, end);
+            if (hit != null) return hit;
+        }
+        return null;
+    }
+
+    private boolean isCoveredAtSeam(Vector3i cell, Vector3dm eyes, Vector3dm center, SimpleCollisionBox target) {
+        double blockRange = player.compensatedEntities.self.getAttributeValue(Attributes.BLOCK_INTERACTION_RANGE);
+        for (WallSeam seam : WallSeam.find(this::isStableFullBlock, cell, eyes, center, player.getMovementThreshold())) {
+            if (seam.covers(eyes, target, blockRange)) return true;
+        }
+        return false;
     }
 
     private SimpleCollisionBox mergeWallBlocks(SimpleCollisionBox box, int x, int y, int z,

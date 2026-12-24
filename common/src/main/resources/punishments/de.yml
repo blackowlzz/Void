@@ -127,6 +127,15 @@ Punishments:
       - "1:1 [log]"
       - "1:1 [webhook]"
       - "1:1 [proxy]"
+  AttributeSwap:
+    remove-violations-after: 300
+    checks:
+      - "AttributeSwap"
+    commands:
+      - "1:1 [alert]"
+      - "1:1 [log]"
+      - "5:5 [webhook]"
+      - "5:5 [proxy]"
   Combat:
     remove-violations-after: 300
     checks:

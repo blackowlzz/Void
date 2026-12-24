@@ -81,6 +81,10 @@ public class Inventory extends AbstractContainerMenu {
         return inventoryStorage.getItem(selected + HOTBAR_OFFSET);
     }
 
+    public ItemStack getHotbar(int slot) {
+        return inventoryStorage.getItem(slot + HOTBAR_OFFSET);
+    }
+
     public void setHeldItem(ItemStack item) {
         inventoryStorage.setItem(selected + HOTBAR_OFFSET, item);
     }

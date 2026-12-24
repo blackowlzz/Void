@@ -5,7 +5,9 @@ import ac.voidac.checks.Check;
 import ac.voidac.checks.type.PacketCheck;
 import ac.voidac.player.VoidPlayer;
 import com.github.retrooper.packetevents.event.PacketSendEvent;
+import com.github.retrooper.packetevents.manager.server.ServerVersion;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
+import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.GameMode;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerChangeGameState;
 
@@ -38,6 +40,12 @@ public class PacketChangeGameState extends Check implements PacketCheck {
                         VoidAPI.INSTANCE.getSpectateManager().handlePlayerStopSpectating(player.uuid);
                     }
                 });
+            } else if (packet.getReason() == WrapperPlayServerChangeGameState.Reason.ENABLE_RESPAWN_SCREEN
+                    && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_15)
+                    && event.getServerVersion().isNewerThanOrEquals(ServerVersion.V_1_15)) {
+                player.sendTransaction();
+                final boolean enabled = packet.getValue() == 0f;
+                player.addRealTimeTaskNow(() -> player.packetStateData.showsDeathScreen = enabled);
             }
         }
     }

@@ -1,5 +1,6 @@
 package ac.voidac.utils.collisions;
 
+import ac.voidac.utils.collisions.blocks.DynamicChorusPlant;
 import ac.voidac.player.VoidPlayer;
 import ac.voidac.utils.collisions.blocks.connecting.DynamicHitboxFence;
 import ac.voidac.utils.collisions.blocks.connecting.DynamicHitboxPane;
@@ -32,7 +33,7 @@ import com.github.retrooper.packetevents.protocol.world.states.type.StateTypes;
 import com.github.retrooper.packetevents.protocol.world.states.type.StateValue;
 
 import java.util.Arrays;
-import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -474,6 +475,12 @@ public enum HitboxData implements HitBoxFactory {
     COCOA_BEANS((player, item, version, data, isTargetBlock, x, y, z) ->
             CollisionData.getCocoa(version, data.getAge(), data.getFacing()), StateTypes.COCOA),
 
+    CHORUS_PLANT((player, item, version, data, isTargetBlock, x, y, z) ->
+            version.isNewerThanOrEquals(ClientVersion.V_1_9) && version.isOlderThanOrEquals(ClientVersion.V_1_12_2)
+                    ? DynamicChorusPlant.getLegacyHitbox(player, version, x, y, z)
+                    : CollisionData.getRawData(StateTypes.CHORUS_PLANT).fetch(player, version, data, x, y, z),
+            StateTypes.CHORUS_PLANT),
+
     // Easier to just use no collision box
     // Redstone wire is very complex with its collision shapes and has many de-syncs
     REDSTONE_WIRE(NoCollisionBox.INSTANCE, StateTypes.REDSTONE_WIRE),
@@ -687,7 +694,7 @@ public enum HitboxData implements HitBoxFactory {
     // always a fullblock hitbox. Via replacement is obsidian
     SCULK_SHRIEKER(new SimpleCollisionBox(0, 0, 0, 1, 1, 1, true), StateTypes.SCULK_SHRIEKER);
 
-    private static final Map<StateType, HitboxData> lookup = new HashMap<>();
+    private static final Map<StateType, HitboxData> lookup = new IdentityHashMap<>();
 
     static {
         for (HitboxData data : HitboxData.values()) {

@@ -6,11 +6,10 @@ import ac.voidac.platform.api.manager.cloud.CloudCommandAdapter;
 import ac.voidac.platform.api.sender.Sender;
 import ac.voidac.utils.anticheat.LogUtil;
 import ac.voidac.utils.anticheat.ReleaseChecker;
-import ac.voidac.utils.anticheat.SemanticVersion;
+import ac.voidac.utils.anticheat.ReleaseStatus;
 import ac.voidac.utils.common.arguments.CommonVoidArguments;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonParser;
-import lombok.AllArgsConstructor;
 import net.kyori.adventure.text.Component;
 import org.incendo.cloud.CommandManager;
 import org.incendo.cloud.context.CommandContext;
@@ -23,7 +22,6 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
-import java.util.OptionalInt;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static ac.voidac.command.render.MessageStyle.*;
@@ -72,14 +70,12 @@ public class VoidVersion implements BuildableCommand {
             List<String> releases = ReleaseChecker.pluginVersions(versions);
             if (releases.isEmpty()) return;
 
-            String latest = releases.get(0);
             String current = VoidAPI.INSTANCE.getExternalAPI().getVoidVersion();
-
-            Status status = Status.SemVer.getVersionStatus(current, latest);
-            Component msg = switch (status) {
+            ReleaseStatus status = ReleaseStatus.evaluate(current, releases);
+            Component msg = switch (status.kind()) {
                 case AHEAD -> info("&d" + sc("You are running a development build"));
-                case UPDATED -> success(sc("Void is up to date"));
-                case OUTDATED -> warning(sc("A new release is available") + " &8│ &f" + latest + " &8▸ <click:open_url:'"
+                case UP_TO_DATE -> success(sc("Void is up to date"));
+                case BEHIND -> warning(sc("A new release is available") + " &8│ &f" + status.latest() + " &8▸ <click:open_url:'"
                         + MODRINTH_URL + "'><aqua><u>" + MODRINTH_URL + "</u></aqua></click>");
                 case UNKNOWN -> error(sc("Could not read this version"));
             };
@@ -104,26 +100,5 @@ public class VoidVersion implements BuildableCommand {
     private void handleVersion(@NotNull CommandContext<Sender> context) {
         Sender sender = context.sender();
         checkForUpdatesAsync(sender);
-    }
-
-
-    @AllArgsConstructor
-    private enum Status {
-        AHEAD("ahead"),
-        UPDATED("updated"),
-        OUTDATED("outdated"),
-        UNKNOWN("unknown");
-
-        private final String id;
-
-        private static class SemVer {
-
-            public static Status getVersionStatus(String current, String latest) {
-                OptionalInt comparison = SemanticVersion.compare(current, latest);
-                if (comparison.isEmpty()) return Status.UNKNOWN;
-                if (comparison.getAsInt() == 0) return Status.UPDATED;
-                return comparison.getAsInt() < 0 ? Status.OUTDATED : Status.AHEAD;
-            }
-        }
     }
 }

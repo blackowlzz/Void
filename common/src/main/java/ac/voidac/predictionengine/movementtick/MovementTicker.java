@@ -405,6 +405,11 @@ public class MovementTicker {
             return;
         }
 
+        VectorData preUncertainty = player.predictedVelocity.preUncertainty;
+        if (preUncertainty != null && preUncertainty.vector.getY() < currentY) {
+            currentY = preUncertainty.vector.getY();
+        }
+
         double restitution = blockRestitution;
         if (riding != null && !riding.isLivingEntity) {
             restitution *= 0.8F;
@@ -467,6 +472,8 @@ public class MovementTicker {
 
             player.friction = swimFriction; // Not vanilla, just useful for other void stuff
             doWaterMove(swimSpeed, isFalling, swimFriction);
+            isFalling = player.preMoveY <= 0;
+            playerGravity = BlockProperties.getEffectiveGravity(player, player.preMoveY);
 
             player.isClimbing = Collisions.onClimbable(player, player.x, player.y, player.z);
 
@@ -483,6 +490,8 @@ public class MovementTicker {
                 player.friction = 0.5F; // Not vanilla, just useful for other void stuff
 
                 doLavaMove();
+                isFalling = player.preMoveY <= 0;
+                playerGravity = BlockProperties.getEffectiveGravity(player, player.preMoveY);
 
                 // Lava movement changed in 1.16
                 if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_16) && player.getFluidHeight(FluidTag.LAVA) <= 0.4D) {

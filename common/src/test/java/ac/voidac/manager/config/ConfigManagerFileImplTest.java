@@ -68,30 +68,46 @@ class ConfigManagerFileImplTest {
         String input = "Punishments:\r\n  Custom:\r\n    checks: [Reach]\r\n"
                 + "    commands: ['7:0 custom %player%']\r\nextra: retained\r\n";
 
-        String output = ConfigManagerFileImpl.ensureWallHitPunishments(input);
+        String output = ConfigManagerFileImpl.ensureAlertGroup(input, "WallHit", "WallHit");
         Map<?, ?> parsed = new Yaml().load(output);
         Map<?, ?> groups = (Map<?, ?>) parsed.get("Punishments");
 
         assertTrue(groups.containsKey("WallHit"));
         assertEquals("retained", parsed.get("extra"));
         assertTrue(output.contains("    commands: ['7:0 custom %player%']\r\n"));
-        assertEquals(output, ConfigManagerFileImpl.ensureWallHitPunishments(output));
+        assertEquals(output, ConfigManagerFileImpl.ensureAlertGroup(output, "WallHit", "WallHit"));
     }
 
     @Test
     void preservesCustomWallHitGroupsAndExplicitExclusions() {
         for (String checks : new String[]{"[WallHit]", "['!WallHit']", "[Wall]", "['']"}) {
             String input = "Punishments:\n  Custom:\n    checks: " + checks + "\n    commands: []\n";
-            assertEquals(input, ConfigManagerFileImpl.ensureWallHitPunishments(input));
+            assertEquals(input, ConfigManagerFileImpl.ensureAlertGroup(input, "WallHit", "WallHit"));
         }
         String disabled = "Punishments:\n  WallHit:\n    checks: []\n    commands: []\n";
-        assertEquals(disabled, ConfigManagerFileImpl.ensureWallHitPunishments(disabled));
+        assertEquals(disabled, ConfigManagerFileImpl.ensureAlertGroup(disabled, "WallHit", "WallHit"));
+    }
+
+    @Test
+    void addsAttributeSwapOnlyWhenNoGroupMentionsIt() {
+        String input = "Punishments:\n  Combat:\n    checks: [Interact, Aim]\n    commands: ['20:40 [alert]']\n";
+
+        String output = ConfigManagerFileImpl.ensureAlertGroup(input, "AttributeSwap", "AttributeSwapA");
+        Map<?, ?> groups = (Map<?, ?>) ((Map<?, ?>) new Yaml().load(output)).get("Punishments");
+
+        assertEquals(List.of("AttributeSwap"), ((Map<?, ?>) groups.get("AttributeSwap")).get("checks"));
+        assertTrue(groups.containsKey("Combat"));
+        assertEquals(output, ConfigManagerFileImpl.ensureAlertGroup(output, "AttributeSwap", "AttributeSwapA"));
+        for (String checks : new String[]{"[AttributeSwapA]", "['!AttributeSwap']", "[Swap]"}) {
+            String custom = "Punishments:\n  Custom:\n    checks: " + checks + "\n    commands: []\n";
+            assertEquals(custom, ConfigManagerFileImpl.ensureAlertGroup(custom, "AttributeSwap", "AttributeSwapA"));
+        }
     }
 
     @Test
     void leavesMalformedOrUnrelatedPunishmentDocumentsAlone() {
         for (String input : new String[]{"alerts: true\n", "Punishments: [", "Punishments: null\n"}) {
-            assertEquals(input, ConfigManagerFileImpl.ensureWallHitPunishments(input));
+            assertEquals(input, ConfigManagerFileImpl.ensureAlertGroup(input, "WallHit", "WallHit"));
         }
     }
 

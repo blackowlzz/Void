@@ -79,7 +79,7 @@ public class PacketOrderB extends Check implements PacketCheck {
             return; // do not set sentAnimation to false
         }
 
-        if (!isAsync(event.getPacketType())) {
+        if (!isAsync(event)) {
             if (sentAttack && is1_9) {
                 flagAndAlert("post-attack");
             }

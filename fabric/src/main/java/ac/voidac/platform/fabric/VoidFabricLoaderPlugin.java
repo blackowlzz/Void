@@ -119,7 +119,7 @@ public abstract class VoidFabricLoaderPlugin implements PlatformLoader {
             return CloudHelper.create(senderFactory.get(), commandAdapter.get());
         } catch (Throwable t) {
             LogUtil.warn("IMPORTANT: Command Framework failed to load (Missing Cloud Library?). \n" +
-                    "Void will run without commands enabled!");
+                    "Void will run without commands enabled! Cause: " + t);
 
             if (!(t instanceof NoClassDefFoundError)) {
                 t.printStackTrace();

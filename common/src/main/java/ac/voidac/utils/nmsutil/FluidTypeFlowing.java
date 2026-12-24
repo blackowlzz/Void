@@ -3,6 +3,7 @@ package ac.voidac.utils.nmsutil;
 import ac.voidac.player.VoidPlayer;
 import ac.voidac.utils.collisions.CollisionData;
 import ac.voidac.utils.collisions.blocks.DoorHandler;
+import ac.voidac.utils.collisions.blocks.DynamicStair;
 import ac.voidac.utils.math.Vector3dm;
 import ac.voidac.utils.math.VectorUtils;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
@@ -15,8 +16,25 @@ import lombok.experimental.UtilityClass;
 
 @UtilityClass
 public class FluidTypeFlowing {
+    private static float ownHeight(VoidPlayer player, int x, int y, int z) {
+        if (player.getClientVersion().isOlderThan(ClientVersion.V_1_13)) {
+            return Math.min(player.compensatedWorld.getFluidLevelAt(x, y, z), 8 / 9f);
+        }
+
+        WrappedBlockState state = player.compensatedWorld.getBlock(x, y, z);
+        if (state.getType() == StateTypes.LAVA) {
+            return state.getLevel() >= 8 ? 8 / 9f : (8 - state.getLevel()) / 9f;
+        }
+        if (!Materials.isWater(player.getClientVersion(), state)) return 0f;
+        if (state.getType() == StateTypes.WATER) {
+            int level = state.getLevel();
+            return (level & 0x8) == 8 ? 8 / 9f : (8 - level) / 9f;
+        }
+        return 8 / 9f;
+    }
+
     public static Vector3dm getFlow(VoidPlayer player, int originalX, int originalY, int originalZ) {
-        float fluidLevel = Math.min(player.compensatedWorld.getFluidLevelAt(originalX, originalY, originalZ), 8 / 9f);
+        float fluidLevel = ownHeight(player, originalX, originalY, originalZ);
         ClientVersion version = player.getClientVersion();
 
         if (fluidLevel == 0) return new Vector3dm();
@@ -28,7 +46,7 @@ public class FluidTypeFlowing {
             int modifiedZ = originalZ + enumdirection.getModZ();
 
             if (affectsFlow(player, originalX, originalY, originalZ, modifiedX, originalY, modifiedZ)) {
-                float f = Math.min(player.compensatedWorld.getFluidLevelAt(modifiedX, originalY, modifiedZ), 8 / 9f);
+                float f = ownHeight(player, modifiedX, originalY, modifiedZ);
                 float f1 = 0.0F;
                 if (f == 0.0F) {
                     StateType mat = player.compensatedWorld.getBlockType(modifiedX, originalY, modifiedZ);
@@ -38,7 +56,7 @@ public class FluidTypeFlowing {
                     // Use method call to support 1.13-1.15 clients and banner oddity
                     if (Materials.isSolidBlockingBlacklist(mat, version)) {
                         if (affectsFlow(player, originalX, originalY, originalZ, modifiedX, originalY - 1, modifiedZ)) {
-                            f = Math.min(player.compensatedWorld.getFluidLevelAt(modifiedX, originalY - 1, modifiedZ), 8 / 9f);
+                            f = ownHeight(player, modifiedX, originalY - 1, modifiedZ);
                             if (f > 0.0F) {
                                 f1 = fluidLevel - (f - 0.8888889F);
                             }
@@ -130,11 +148,13 @@ public class FluidTypeFlowing {
             } else if (type == StateTypes.SNOW) {
                 return data.getLayers() == 8;
             } else if (Materials.isStairs(type)) {
-                return data.getFacing() == direction;
+                return DynamicStair.isSideFull(player, player.getClientVersion(), data, x, y, z, direction);
             } else if (type == StateTypes.COMPOSTER) {
                 return true;
             } else if (type == StateTypes.SOUL_SAND) {
                 return player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_12_2) || player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_16);
+            } else if (type == StateTypes.MUD) {
+                return true;
             } else if (type == StateTypes.LADDER) {
                 return data.getFacing().getOppositeFace() == direction;
             } else if (BlockTags.TRAPDOORS.contains(type)) {

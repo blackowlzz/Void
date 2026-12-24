@@ -56,7 +56,7 @@ public class ReleaseChecker {
 
     private boolean isProxyOnly(JsonObject version) {
         JsonElement loaders = version.get("loaders");
-        if (loaders == null || !loaders.isJsonArray() || loaders.getAsJsonArray().isEmpty()) return false;
+        if (loaders == null || !loaders.isJsonArray() || loaders.getAsJsonArray().size() == 0) return false;
         for (JsonElement loader : loaders.getAsJsonArray()) {
             if (!PROXY_LOADERS.contains(loader.getAsString())) return false;
         }
@@ -74,7 +74,7 @@ public class ReleaseChecker {
             HttpResponse<String> response = HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() < 200 || response.statusCode() >= 300) return ReleaseStatus.UNKNOWN;
 
-            return ReleaseStatus.evaluate(current, pluginVersions(JsonParser.parseString(response.body()).getAsJsonArray()));
+            return ReleaseStatus.evaluate(current, pluginVersions(new JsonParser().parse(response.body()).getAsJsonArray()));
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             return ReleaseStatus.UNKNOWN;

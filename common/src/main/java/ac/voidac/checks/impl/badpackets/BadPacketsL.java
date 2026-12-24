@@ -27,14 +27,14 @@ public class BadPacketsL extends Check implements PacketCheck {
             if (packet.getAction() == DiggingAction.START_DIGGING || packet.getAction() == DiggingAction.FINISHED_DIGGING || packet.getAction() == DiggingAction.CANCELLED_DIGGING)
                 return;
 
-            // 1.8 and above clients always send digging packets that aren't used for digging at 0, 0, 0, facing DOWN
-            // 1.7 and below clients do the same, except use SOUTH for RELEASE_USE_ITEM
-            final int expectedFace = player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_7_10) && packet.getAction() == DiggingAction.RELEASE_USE_ITEM
-                    ? 255 : 0;
+            // 1.8 and above clients always send digging packets that aren't used for digging at 0, 0, 0, face 0
+            // 1.7 and below clients use face 255 for RELEASE_USE_ITEM, but newer ViaRewind maps it to 0, so allow both
+            final boolean allowLegacyFace = player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_7_10)
+                    && packet.getAction() == DiggingAction.RELEASE_USE_ITEM;
             final boolean directionChange = packet.getAction() == DiggingAction.CHANGE_DESTROY_DIRECTION;
             final boolean isValidFace = directionChange
                     ? packet.getBlockFaceId() >= 0 && packet.getBlockFaceId() <= 5
-                    : packet.getBlockFaceId() == expectedFace;
+                    : packet.getBlockFaceId() == 0 || allowLegacyFace && packet.getBlockFaceId() == 255;
 
             if (!isValidFace
                     || !directionChange && (packet.getBlockPosition().getX() != 0
@@ -44,7 +44,7 @@ public class BadPacketsL extends Check implements PacketCheck {
             ) {
                 if (flagAndAlert("pos="
                         + packet.getBlockPosition().getX() + ", " + packet.getBlockPosition().getY() + ", " + packet.getBlockPosition().getZ()
-                        + ", face=" + packet.getBlockFace()
+                        + ", face=" + packet.getBlockFaceId()
                         + ", sequence=" + packet.getSequence()
                         + ", action=" + packet.getAction().toString().toLowerCase(Locale.ROOT)
                 ) && shouldModifyPackets() && canCancel(packet.getAction())) {

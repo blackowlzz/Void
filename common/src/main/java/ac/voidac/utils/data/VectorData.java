@@ -74,7 +74,22 @@ public class VectorData {
 
     @Override
     public int hashCode() {
-        return Objects.hash(vectorType, lastVector, preUncertainty, vector, isKnockback, firstBreadKb, isExplosion, firstBreadExplosion, isTrident, isZeroPointZeroThree, isSwimHop, isFlipSneaking, isFlipItem, isJump, isAttackSlow);
+        int result = 31 + Objects.hashCode(vectorType);
+        result = 31 * result + Objects.hashCode(lastVector);
+        result = 31 * result + Objects.hashCode(preUncertainty);
+        result = 31 * result + Objects.hashCode(vector);
+        result = 31 * result + Boolean.hashCode(isKnockback);
+        result = 31 * result + Boolean.hashCode(firstBreadKb);
+        result = 31 * result + Boolean.hashCode(isExplosion);
+        result = 31 * result + Boolean.hashCode(firstBreadExplosion);
+        result = 31 * result + Boolean.hashCode(isTrident);
+        result = 31 * result + Boolean.hashCode(isZeroPointZeroThree);
+        result = 31 * result + Boolean.hashCode(isSwimHop);
+        result = 31 * result + Boolean.hashCode(isFlipSneaking);
+        result = 31 * result + Boolean.hashCode(isFlipItem);
+        result = 31 * result + Boolean.hashCode(isJump);
+        result = 31 * result + Boolean.hashCode(isAttackSlow);
+        return result;
     }
 
     public void addVectorType(VectorType type) {

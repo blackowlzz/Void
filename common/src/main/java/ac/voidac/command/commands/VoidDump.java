@@ -73,7 +73,7 @@ public class VoidDump implements BuildableCommand {
         JsonObject settings = new JsonObject();
         if (VoidAPI.INSTANCE.getAlertManager().hasConsoleVerboseEnabled()) settings.addProperty("console_verbose", true);
         if (!VoidAPI.INSTANCE.getAlertManager().hasConsoleAlertsEnabled()) settings.addProperty("console_alerts", false);
-        if (!settings.isEmpty()) states.add("settings", settings);
+        if (!settings.entrySet().isEmpty()) states.add("settings", settings);
         // system
         JsonObject system = new JsonObject();
         base.add("system", system);

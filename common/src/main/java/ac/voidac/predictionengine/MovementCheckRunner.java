@@ -254,7 +254,7 @@ public class MovementCheckRunner extends Check implements PositionCheck {
 
                 if (player.isClimbing) {
                     Vector3dm ladder = player.clientVelocity.clone().setY(0.2);
-                    PredictionEngineNormal.staticVectorEndOfTick(player, ladder);
+                    PredictionEngineNormal.staticVectorEndOfTick(player, ladder, player.clientVelocity.getY());
                     player.lastWasClimbing = ladder.getY();
                 }
                 return;
@@ -610,7 +610,10 @@ public class MovementCheckRunner extends Check implements PositionCheck {
         // Let's hope this doesn't desync :)
         if (player.getSetbackTeleportUtil().blockOffsets) offset = 0;
 
-        if (player.skippedTickInActualMovement || !wasChecked)
+        boolean hiddenBeforeKnockback = wasChecked && player.couldSkipTick
+                && player.predictedVelocity.isKnockback() && !player.predictedVelocity.isSetbackKb(player);
+
+        if (player.skippedTickInActualMovement || !wasChecked || hiddenBeforeKnockback)
             player.uncertaintyHandler.lastPointThree.reset();
 
         // We shouldn't attempt to send this prediction analysis into checks if we didn't predict anything

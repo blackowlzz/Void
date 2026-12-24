@@ -88,14 +88,15 @@ public class CheckManager {
     @Getter
     private final PacketEntityReplication packetEntityReplication;
 
-    private final List<PacketCheck> packetChecksValues;
+    private final PacketCheck[] prePredictionReceiveListeners;
+    private final PacketCheck[] receiveListeners;
+    private final PacketCheck[] sendListeners;
+    private final PostPredictionCheck[] predictionListeners;
+    private final RotationCheck[] rotationListeners;
     private final List<PositionCheck> positionChecksValues;
-    private final List<RotationCheck> rotationChecksValues;
     private final List<VehicleCheck> vehicleChecksValues;
-    private final List<PacketCheck> prePredictionChecksValues;
     private final List<BlockBreakCheck> blockBreakChecksValues;
     private final List<BlockPlaceCheck> blockPlaceChecksValues;
-    private final List<PostPredictionCheck> postPredictionChecksValues;
 
     public CheckManager(VoidPlayer player) {
         packetEntityReplication = new PacketEntityReplication(player);
@@ -104,9 +105,11 @@ public class CheckManager {
                 .put(CompensatedCameraEntity.class, player.cameraEntity)
                 .put(PacketOrderProcessor.class, player.packetOrderProcessor)
                 .put(CombatTracker.class, new CombatTracker(player))
+                .put(AttributeSwapB.class, new AttributeSwapB(player))
                 .put(Reach.class, new Reach(player))
                 .put(PacketEntityReplication.class, packetEntityReplication)
                 .put(PacketChangeGameState.class, new PacketChangeGameState(player))
+                .put(CrashF.class, new CrashF(player))
                 .put(CompensatedInventory.class, player.inventory)
                 .put(AutoTotem.class, new AutoTotem(player))
                 .put(PacketPlayerAbilities.class, new PacketPlayerAbilities(player))
@@ -124,7 +127,6 @@ public class CheckManager {
                 .put(BadPacketsA.class, new BadPacketsA(player))
                 .put(BadPacketsB.class, new BadPacketsB(player))
                 .put(BadPacketsC.class, new BadPacketsC(player))
-                .put(BadPacketsD.class, new BadPacketsD(player))
                 .put(BadPacketsE.class, new BadPacketsE(player))
                 .put(BadPacketsF.class, new BadPacketsF(player))
                 .put(BadPacketsG.class, new BadPacketsG(player))
@@ -161,7 +163,6 @@ public class CheckManager {
                 .put(CrashB.class, new CrashB(player))
                 .put(CrashD.class, new CrashD(player))
                 .put(CrashE.class, new CrashE(player))
-                .put(CrashF.class, new CrashF(player))
                 .put(CrashH.class, new CrashH(player))
                 .put(CrashI.class, new CrashI(player))
                 .put(AntiSpoofA.class, new AntiSpoofA(player))
@@ -221,6 +222,7 @@ public class CheckManager {
                 .put(AutoClickerB.class, new AutoClickerB(player))
                 .put(AutoClickerC.class, new AutoClickerC(player))
                 .put(AutoClickerD.class, new AutoClickerD(player))
+                .put(AttributeSwapA.class, new AttributeSwapA(player))
                 .put(MultiInteractA.class, new MultiInteractA(player))
                 .put(MultiInteractB.class, new MultiInteractB(player))
                 .put(ElytraA.class, new ElytraA(player))
@@ -264,6 +266,7 @@ public class CheckManager {
                 .put(CrashA.class, new CrashA(player))
                 .put(CrashC.class, new CrashC(player))
                 .put(VehicleTimer.class, new VehicleTimer(player))
+                .put(BadPacketsD.class, new BadPacketsD(player))
                 .build();
 
         blockBreakChecks = new ImmutableClassToInstanceMap.Builder<BlockBreakCheck>()
@@ -305,14 +308,20 @@ public class CheckManager {
                 .putAll(noneModules)
                 .build();
 
-        packetChecksValues = new ArrayList<>(packetChecks.values());
+        prePredictionReceiveListeners = CheckListeners.<PacketCheck>implementing("onPacketReceive", PacketReceiveEvent.class,
+                prePredictionChecks.values()).toArray(PacketCheck[]::new);
+        receiveListeners = CheckListeners.<PacketCheck>implementing("onPacketReceive", PacketReceiveEvent.class,
+                packetChecks.values(), postPredictionChecks.values(), blockPlaceChecks.values(), blockBreakChecks.values()).toArray(PacketCheck[]::new);
+        sendListeners = CheckListeners.<PacketCheck>implementing("onPacketSend", PacketSendEvent.class,
+                prePredictionChecks.values(), packetChecks.values(), postPredictionChecks.values(), blockPlaceChecks.values(), blockBreakChecks.values()).toArray(PacketCheck[]::new);
+        predictionListeners = CheckListeners.<PostPredictionCheck>implementing("onPredictionComplete", PredictionComplete.class,
+                postPredictionChecks.values(), blockPlaceChecks.values(), blockBreakChecks.values()).toArray(PostPredictionCheck[]::new);
+        rotationListeners = CheckListeners.<RotationCheck>implementing("process", RotationUpdate.class,
+                rotationChecks.values(), blockPlaceChecks.values()).toArray(RotationCheck[]::new);
         positionChecksValues = new ArrayList<>(positionChecks.values());
-        rotationChecksValues = new ArrayList<>(rotationChecks.values());
         vehicleChecksValues = new ArrayList<>(vehicleChecks.values());
-        prePredictionChecksValues = new ArrayList<>(prePredictionChecks.values());
         blockBreakChecksValues = new ArrayList<>(blockBreakChecks.values());
         blockPlaceChecksValues = new ArrayList<>(blockPlaceChecks.values());
-        postPredictionChecksValues = new ArrayList<>(postPredictionChecks.values());
 
         init();
     }
@@ -353,40 +362,19 @@ public class CheckManager {
     }
 
     public void onPrePredictionReceivePacket(final PacketReceiveEvent packet) {
-        for (PacketCheck check : prePredictionChecksValues) {
+        for (PacketCheck check : prePredictionReceiveListeners) {
             check.onPacketReceive(packet);
         }
     }
 
     public void onPacketReceive(final PacketReceiveEvent packet) {
-        for (PacketCheck check : packetChecksValues) {
-            check.onPacketReceive(packet);
-        }
-        for (PostPredictionCheck check : postPredictionChecksValues) {
-            check.onPacketReceive(packet);
-        }
-        for (BlockPlaceCheck check : blockPlaceChecksValues) {
-            check.onPacketReceive(packet);
-        }
-        for (BlockBreakCheck check : blockBreakChecksValues) {
+        for (PacketCheck check : receiveListeners) {
             check.onPacketReceive(packet);
         }
     }
 
     public void onPacketSend(final PacketSendEvent packet) {
-        for (PacketCheck check : prePredictionChecksValues) {
-            check.onPacketSend(packet);
-        }
-        for (PacketCheck check : packetChecksValues) {
-            check.onPacketSend(packet);
-        }
-        for (PostPredictionCheck check : postPredictionChecksValues) {
-            check.onPacketSend(packet);
-        }
-        for (BlockPlaceCheck check : blockPlaceChecksValues) {
-            check.onPacketSend(packet);
-        }
-        for (BlockBreakCheck check : blockBreakChecksValues) {
+        for (PacketCheck check : sendListeners) {
             check.onPacketSend(packet);
         }
     }
@@ -398,10 +386,7 @@ public class CheckManager {
     }
 
     public void onRotationUpdate(final RotationUpdate rotation) {
-        for (RotationCheck check : rotationChecksValues) {
-            check.process(rotation);
-        }
-        for (BlockPlaceCheck check : blockPlaceChecksValues) {
+        for (RotationCheck check : rotationListeners) {
             check.process(rotation);
         }
     }
@@ -413,13 +398,7 @@ public class CheckManager {
     }
 
     public void onPredictionFinish(final PredictionComplete complete) {
-        for (PostPredictionCheck check : postPredictionChecksValues) {
-            check.onPredictionComplete(complete);
-        }
-        for (BlockPlaceCheck check : blockPlaceChecksValues) {
-            check.onPredictionComplete(complete);
-        }
-        for (BlockBreakCheck check : blockBreakChecksValues) {
+        for (PostPredictionCheck check : predictionListeners) {
             check.onPredictionComplete(complete);
         }
     }

@@ -48,6 +48,7 @@ public class InitManager {
                 .add(new PacketManager())
                 .add(new ViaBackwardsManager())
                 .add(new TickRunner())
+                .add(VoidAPI.INSTANCE.getServerStall())
                 .add(new CommandRegister(VoidAPI.INSTANCE.getCommandService()))
                 .add(new PacketLimiter())
                 .add(VoidAPI.INSTANCE.getAlertManager())
@@ -63,6 +64,7 @@ public class InitManager {
 
         initializersOnStop = ImmutableList.<StoppableInitable>builder()
                 .add(new TerminatePacketEvents())
+                .add(VoidAPI.INSTANCE.getServerStall())
                 .add(VoidAPI.INSTANCE.getDataStoreLifecycle())
                 .addAll(extraStoppableInitables)
                 .build();

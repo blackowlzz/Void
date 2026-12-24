@@ -6,6 +6,8 @@
 alerts:
     # Enviar alertas de violação também ao console além do staff online.
     print-to-console: true
+    # Enviar alertas de violação e verbose ao staff online no chat. Defina false para nunca mostrá-los no jogo, independentemente das permissões.
+    print-to-players: true
     proxy:
         # Encaminhar alertas para outros servidores no proxy (BungeeCord/Velocity).
         send: false
@@ -15,6 +17,24 @@ verbose:
     print-to-console: false
 
 experimental-checks: false
+
+# Attribute swap detection: swapping hotbar slots around an attack, as auto mace and attribute swap modules do.
+# Independent of experimental-checks and killaura-dedicated-experimental-checks. See docs/attribute-swap.md.
+# AttributeSwapA: switching the held item after an attack inside the same tick. A vanilla client never sends that order,
+# so it is on by default and alerts through the AttributeSwap group in punishments.yml.
+attribute-swap-checks: true
+# AttributeSwapB: swap, attack and swap back with identical timing on many round trips in a row (modules that wait a tick before swapping back).
+# Statistical and not yet measured on real players: alert-only, never reaches punishments.yml or auto-punish.
+attribute-swap-experimental-checks: false
+
+AttributeSwapB:
+    # Needs attribute-swap-experimental-checks: true. A return in the same tick as the attack is AttributeSwapA's job and is not counted here.
+    # Identical round trips in a row before flagging. Lower values flag more people: only lower it if you have measured your own players.
+    min-streak: 12
+    # Longest wait (ticks) between the swap and the first attack for a round trip to count.
+    max-attack-delay-ticks: 3
+    # Longest wait (ticks) between the last attack and the swap back for a round trip to count. A slower return resets the streak.
+    max-return-delay-ticks: 2
 
 # Dedicated killaura detection (AimGcd, AimSnapReturn, AutoClickerD). Off by default, independent of experimental-checks.
 # These checks are new and only tested against a few clients: they can false flag. Their flags are alert-only and never reach punishments.yml or auto-punish.
@@ -536,4 +556,4 @@ diagnostic-logger:
     # Async write queue depth. Entries are dropped (oldest first) when full.
     queue-capacity: 4096
 config-flavor: V2
-config-version: 36
+config-version: 38

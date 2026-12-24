@@ -18,6 +18,7 @@ import ac.voidac.manager.DiscordManager;
 import ac.voidac.manager.InitManager;
 import ac.voidac.manager.SpectateManager;
 import ac.voidac.manager.ThresholdOptimizerManager;
+import ac.voidac.manager.ServerStall;
 import ac.voidac.manager.TickManager;
 import ac.voidac.manager.VoidBanManager;
 import ac.voidac.manager.config.BaseConfigManager;
@@ -65,6 +66,7 @@ public final class VoidAPI {
     private final ThresholdOptimizerManager thresholdOptimizer;
     private final PlayerDataManager playerDataManager;
     private final TickManager tickManager;
+    private final ServerStall serverStall;
     private final VoidExtensionManager extensionManager;
     private final EventBus eventBus;
     private final VoidExternalAPI externalAPI;
@@ -87,6 +89,7 @@ public final class VoidAPI {
         this.thresholdOptimizer = new ThresholdOptimizerManager();
         this.playerDataManager = new PlayerDataManager();
         this.tickManager = new TickManager();
+        this.serverStall = new ServerStall();
         this.extensionManager = new VoidExtensionManager();
         this.eventBus = new OptimizedEventBus(extensionManager);
         this.externalAPI = new VoidExternalAPI(this);

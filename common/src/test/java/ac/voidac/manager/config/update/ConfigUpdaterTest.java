@@ -50,7 +50,11 @@ class ConfigUpdaterTest {
         Map<String, Object> banWave = map(updated.get("ban-wave"));
 
         assertTrue(result.migrated);
-        assertEquals(36, updated.get("config-version"));
+        assertEquals(38, updated.get("config-version"));
+        assertEquals(true, map(updated.get("alerts")).get("print-to-players"));
+        assertEquals(true, updated.get("attribute-swap-checks"));
+        assertEquals(false, updated.get("attribute-swap-experimental-checks"));
+        assertEquals(12, map(updated.get("AttributeSwapB")).get("min-streak"));
         assertEquals(300, updated.get("max-frozen-client-time"));
         assertEquals(true, updated.get("unverified-dev-debug-greet"));
         assertEquals(true, viaProxy.get("allow"));
@@ -89,7 +93,11 @@ class ConfigUpdaterTest {
                 Map<String, Object> banWave = map(config.get("ban-wave"));
                 Map<String, Object> antiEsp = map(config.get("anti-esp"));
 
-                assertEquals(36, config.get("config-version"));
+                assertEquals(38, config.get("config-version"));
+                assertEquals(true, map(config.get("alerts")).get("print-to-players"));
+                assertEquals(true, config.get("attribute-swap-checks"));
+                assertEquals(false, config.get("attribute-swap-experimental-checks"));
+                assertEquals(12, map(config.get("AttributeSwapB")).get("min-streak"));
                 assertEquals(300, config.get("max-frozen-client-time"));
                 assertEquals(true, config.get("unverified-dev-debug-greet"));
                 assertEquals("Cheating", manualPunish.get("default-reason"));

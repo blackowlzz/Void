@@ -32,4 +32,6 @@ public @interface CheckData {
 
     boolean killauraDedicated() default false;
 
+    boolean attributeSwap() default false;
+
 }

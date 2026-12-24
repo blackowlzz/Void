@@ -389,7 +389,7 @@ public final class Collisions {
 
             double maxStepDown = overrideVersion || player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_11) ? -player.getMaxUpStep() : -1 + COLLISION_EPSILON;
 
-            while (x != 0.0 && isEmpty(player, player.boundingBox.copy().offset(x, maxStepDown, 0.0))) {
+            while (x != 0.0 && canFallAtLeast(player, x, 0.0, -maxStepDown)) {
                 if (x < 0.05D && x >= -0.05D) {
                     x = 0.0D;
                 } else if (x > 0.0D) {
@@ -398,7 +398,7 @@ public final class Collisions {
                     x += 0.05D;
                 }
             }
-            while (z != 0.0 && isEmpty(player, player.boundingBox.copy().offset(0.0, maxStepDown, z))) {
+            while (z != 0.0 && canFallAtLeast(player, 0.0, z, -maxStepDown)) {
                 if (z < 0.05D && z >= -0.05D) {
                     z = 0.0D;
                 } else if (z > 0.0D) {
@@ -407,7 +407,7 @@ public final class Collisions {
                     z += 0.05D;
                 }
             }
-            while (x != 0.0 && z != 0.0 && isEmpty(player, player.boundingBox.copy().offset(x, maxStepDown, z))) {
+            while (x != 0.0 && z != 0.0 && canFallAtLeast(player, x, z, -maxStepDown)) {
                 if (x < 0.05D && x >= -0.05D) {
                     x = 0.0D;
                 } else if (x > 0.0D) {
@@ -433,7 +433,19 @@ public final class Collisions {
     public static boolean isAboveGround(VoidPlayer player) {
         // https://bugs.mojang.com/browse/MC-2404
         return player.lastOnGround || (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_16_2) && (player.fallDistance < player.getMaxUpStep() &&
-                !isEmpty(player, player.boundingBox.copy().offset(0.0, player.fallDistance - player.getMaxUpStep(), 0.0))));
+                !canFallAtLeast(player, 0.0, 0.0, player.getMaxUpStep() - player.fallDistance)));
+    }
+
+    private static boolean canFallAtLeast(VoidPlayer player, double x, double z, double height) {
+        if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_20_5)) {
+            SimpleCollisionBox box = player.boundingBox;
+            double below = player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_5) ? COLLISION_EPSILON : (double) 1.0E-5F;
+            return isEmpty(player, new SimpleCollisionBox(
+                    box.minX + COLLISION_EPSILON + x, box.minY - height - below, box.minZ + COLLISION_EPSILON + z,
+                    box.maxX - COLLISION_EPSILON + x, box.minY - COLLISION_EPSILON, box.maxZ - COLLISION_EPSILON + z, false));
+        }
+
+        return isEmpty(player, player.boundingBox.copy().offset(x, -height, z));
     }
 
     public static void handleInsideBlocks(VoidPlayer player) {
@@ -641,8 +653,8 @@ public final class Collisions {
         } else if (getOldDeltaY(player, vector.getY()) >= -0.08D) {
             return false;
         } else {
-            double d0 = Math.abs(locationX + 0.5D - player.lastX);
-            double d1 = Math.abs(locationZ + 0.5D - player.lastZ);
+            double d0 = Math.abs(locationX + 0.5D - player.x);
+            double d1 = Math.abs(locationZ + 0.5D - player.z);
             // Calculate player width using bounding box, which will change while swimming or gliding
             double d2 = 0.4375D + ((player.pose.width) / 2.0F);
             return d0 + COLLISION_EPSILON > d2 || d1 + COLLISION_EPSILON > d2;

@@ -280,8 +280,8 @@ public class CompensatedInventory extends Check implements PacketCheck {
 
             inventory.setSelected(slot);
         } else if (event.getPacketType() == PacketType.Play.Client.CREATIVE_INVENTORY_ACTION) {
-            WrapperPlayClientCreativeInventoryAction action = new WrapperPlayClientCreativeInventoryAction(event);
             if (player.gamemode != GameMode.CREATIVE) return;
+            WrapperPlayClientCreativeInventoryAction action = new WrapperPlayClientCreativeInventoryAction(event);
 
             boolean valid = action.getSlot() >= 1 &&
                     (PacketEvents.getAPI().getServerManager().getVersion().isNewerThan(ServerVersion.V_1_8) ?
@@ -322,7 +322,7 @@ public class CompensatedInventory extends Check implements PacketCheck {
             }
         } else if (event.getPacketType() == PacketType.Play.Client.CLOSE_WINDOW) {
             this.closeActiveInventory();
-        } else if (event.getPacketType() == PacketType.Play.Client.CLIENT_TICK_END) {
+        } else if (isTickPacket(event.getPacketType())) {
             this.startOfTickStack = getHeldItem();
         }
     }
@@ -420,7 +420,8 @@ public class CompensatedInventory extends Check implements PacketCheck {
             if (items.getWindowId() == 0) { // Player inventory
                 player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> {
                     if (!isPacketInventoryActive) return;
-                    for (int i = 0; i < slots.size(); i++) {
+                    int trackedSlots = Math.min(slots.size(), inventory.getSlots().size());
+                    for (int i = 0; i < trackedSlots; i++) {
                         inventory.getSlot(i).set(slots.get(i));
                     }
                     if (items.getCarriedItem().isPresent()) {
@@ -452,14 +453,15 @@ public class CompensatedInventory extends Check implements PacketCheck {
         // This packet replaces SET_SLOT for player inventory for 1.21.2+
         if (event.getPacketType() == PacketType.Play.Server.SET_PLAYER_INVENTORY) {
             WrapperPlayServerSetPlayerInventory slot = new WrapperPlayServerSetPlayerInventory(event);
-            final int slotID = slot.getSlot();
+            final int slotID = mapDirectInventorySlot(slot.getSlot());
+            if (slotID == -1) return;
             final ItemStack item = slot.getStack();
 
             inventory.getInventoryStorage().handleServerCorrectSlot(slotID);
 
             player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> {
                 if (!isPacketInventoryActive) return;
-                inventory.getSlot(slotID).set(item);
+                inventory.getInventoryStorage().setItem(slotID, item);
             });
         }
 
@@ -469,8 +471,8 @@ public class CompensatedInventory extends Check implements PacketCheck {
             // Set cursor by putting -1 as window ID and as slot
             // Window ID -2 means any slot can be used
             WrapperPlayServerSetSlot slot = new WrapperPlayServerSetSlot(event);
-            final int slotID = slot.getSlot();
             final int inventoryID = slot.getWindowId();
+            final int slotID = inventoryID == -2 ? mapDirectInventorySlot(slot.getSlot()) : slot.getSlot();
             final ItemStack item = slot.getItem();
 
             if (inventoryID == -2) { // Direct inventory change
@@ -503,6 +505,13 @@ public class CompensatedInventory extends Check implements PacketCheck {
                 }
             });
         }
+    }
+
+    static int mapDirectInventorySlot(int slot) {
+        if (slot >= 0 && slot < 9) return slot + Inventory.HOTBAR_OFFSET;
+        if (slot >= 9 && slot < 36) return slot;
+        if (slot >= 36 && slot < 40) return Inventory.SLOT_BOOTS - (slot - 36);
+        return slot == 40 ? Inventory.SLOT_OFFHAND : -1;
     }
 
     /**

@@ -30,12 +30,17 @@ public class VoidFabric1212LoaderPlugin extends VoidFabric1190LoaderPlugin {
                         PacketEvents.getAPI().getServerManager().getVersion().isNewerThan(ServerVersion.V_1_21_4)
                             ? Fabric1215PlatformInventory::new : Fabric1193PlatformInventory::new
                 ),
-                PacketEvents.getAPI().getServerManager().getVersion().isNewerThan(ServerVersion.V_1_21_10) ?
-                        new Fabric12111PlatformServer() : new Fabric1203PlatformServer(),
+                createPlatformServer(PacketEvents.getAPI().getServerManager().getVersion()),
                 new Fabric1200MessageUtil(),
                 PacketEvents.getAPI().getServerManager().getVersion().isNewerThan(ServerVersion.V_1_21_5)
                         ? new Fabric1216ConversionUtil() : new Fabric1205ConversionUtil()
         );
+    }
+
+    private static Fabric1203PlatformServer createPlatformServer(ServerVersion version) {
+        if (version.isNewerThan(ServerVersion.V_1_21_10)) return new Fabric12111PlatformServer();
+        if (version.isNewerThan(ServerVersion.V_1_21_8)) return new Fabric1219PlatformServer();
+        return new Fabric1203PlatformServer();
     }
 
     @Override

@@ -1,6 +1,5 @@
 package ac.voidac.predictionengine;
 
-import ac.voidac.VoidAPI;
 import ac.voidac.player.VoidPlayer;
 import ac.voidac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.voidac.utils.data.LastInstance;
@@ -267,7 +266,7 @@ public class UncertaintyHandler {
             return 0.06;
 
         // We don't know if the player was pressing jump or not
-        if (player.uncertaintyHandler.wasSteppingOnBouncyBlock && (player.wasTouchingWater || player.wasTouchingLava))
+        if (influencedByBouncyBlock() && (player.wasTouchingWater || player.wasTouchingLava))
             return 0.06;
 
         // Not worth my time to fix this because checking flying generally sucks - if player was flying in last 2 ticks
@@ -327,17 +326,14 @@ public class UncertaintyHandler {
         // systematic small offsets (~0.001-0.003) caused by version-specific physics differences
         // that ViaVersion cannot fully compensate. 0.005 covers the observed noise floor without
         // affecting legitimate detection (real speed hacks produce offsets >> 0.01).
-        if (player.isVersionTranslated() &&
-                VoidAPI.INSTANCE.getConfigManager().getConfig().getBooleanElse("viaversion-attenuation", false)) {
+        if (player.viaAttenuation && player.isVersionTranslated()) {
             offset -= 0.005;
         }
 
         // Elytra physics diverge more significantly across versions (aerodynamic drag, look-direction
         // scaling, and per-tick velocity compounding all differ). An extra 0.03 covers the observed
         // ~0.032 raw noise floor during gliding. Real elytra exploits produce offsets >> 0.1.
-        if (player.isVersionTranslated() &&
-                VoidAPI.INSTANCE.getConfigManager().getConfig().getBooleanElse("viaversion-elytra-attenuation", false) &&
-                (player.isGliding || player.wasGliding)) {
+        if (player.viaElytraAttenuation && (player.isGliding || player.wasGliding) && player.isVersionTranslated()) {
             offset -= 0.03;
         }
 
@@ -353,13 +349,13 @@ public class UncertaintyHandler {
         // This bounding box can be infinitely large without crashing the server.
         // This works by the proof that if you collide with an object, you will stop near the object
         SimpleCollisionBox expandedBB = player.boundingBox.copy().expand(1);
-        return isSteppingNearShulker || regularHardCollision(expandedBB) || striderCollision(expandedBB) || boatCollision(expandedBB);
+        PacketEntity root = player.compensatedEntities.self.getRootVehicle();
+        return isSteppingNearShulker || regularHardCollision(expandedBB, root) || striderCollision(expandedBB, root) || boatCollision(expandedBB, root);
     }
 
-    private boolean regularHardCollision(SimpleCollisionBox expandedBB) {
-        final PacketEntity riding = player.compensatedEntities.self.getRiding();
+    private boolean regularHardCollision(SimpleCollisionBox expandedBB, PacketEntity root) {
         for (PacketEntity entity : player.compensatedEntities.entityMap.values()) {
-            if ((entity.isBoat || entity.type == EntityTypes.SHULKER || entity.isHappyGhast) && entity != riding
+            if ((entity.isBoat || entity.type == EntityTypes.SHULKER || entity.isHappyGhast) && entity.getRootVehicle() != root
                     && entity.getPossibleCollisionBoxes().isIntersected(expandedBB)) {
                 return true;
             }
@@ -368,27 +364,27 @@ public class UncertaintyHandler {
         return false;
     }
 
-    private boolean striderCollision(SimpleCollisionBox expandedBB) {
+    private boolean striderCollision(SimpleCollisionBox expandedBB, PacketEntity root) {
         // Stiders can walk on top of other striders
-        if (player.compensatedEntities.self.getRiding() instanceof PacketEntityStrider) {
-            for (PacketEntity entity : player.compensatedEntities.entityMap.values()) {
-                if (entity.type == EntityTypes.STRIDER && entity != player.compensatedEntities.self.getRiding()
-                        && !entity.hasPassenger(entity) && entity.getPossibleCollisionBoxes().isIntersected(expandedBB)) {
-                    return true;
-                }
+        if (!(player.compensatedEntities.self.getRiding() instanceof PacketEntityStrider)) return false;
+
+        for (PacketEntity entity : player.compensatedEntities.entityMap.values()) {
+            if (entity.type == EntityTypes.STRIDER && entity.getRootVehicle() != root
+                    && entity.getPossibleCollisionBoxes().isIntersected(expandedBB)) {
+                return true;
             }
         }
 
         return false;
     }
 
-    private boolean boatCollision(SimpleCollisionBox expandedBB) {
+    private boolean boatCollision(SimpleCollisionBox expandedBB, PacketEntity root) {
         // Boats can collide with quite literally anything
         final PacketEntity riding = player.compensatedEntities.self.getRiding();
         if (riding == null || !riding.isBoat) return false;
 
         for (PacketEntity entity : player.compensatedEntities.entityMap.values()) {
-            if (entity != riding && entity.isPushable() && !riding.hasPassenger(entity)
+            if (entity.isPushable() && entity.getRootVehicle() != root
                     && entity.getPossibleCollisionBoxes().isIntersected(expandedBB)) {
                 return true;
             }

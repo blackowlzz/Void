@@ -5,6 +5,7 @@ import ac.voidac.checks.Check;
 import ac.voidac.checks.CheckData;
 import ac.voidac.checks.type.PostPredictionCheck;
 import ac.voidac.player.VoidPlayer;
+import ac.voidac.utils.anticheat.update.PredictionComplete;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 
 @CheckData(
@@ -35,13 +36,25 @@ public class AutoClickerC extends Check implements PostPredictionCheck {
     public void onPacketReceive(PacketReceiveEvent event) {
         if (AttackPackets.isExempt(player)) return;
 
-        if (isTickPacket(event.getPacketType())) {
+        if (!player.canSkipTicks() && isTickPacket(event.getPacketType())) {
             endTick();
             return;
         }
 
         if (AttackPackets.isAttack(event)) {
             attacksThisTick++;
+        }
+    }
+
+    @Override
+    public void onPredictionComplete(PredictionComplete predictionComplete) {
+        if (!player.canSkipTicks()) return;
+
+        if (player.isTickingReliablyFor(3)) {
+            endTick();
+        } else {
+            attacksThisTick = 0;
+            consecutiveMultiTicks = 0;
         }
     }
 

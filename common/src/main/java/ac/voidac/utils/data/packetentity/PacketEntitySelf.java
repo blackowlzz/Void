@@ -151,6 +151,11 @@ public class PacketEntitySelf extends PacketEntity {
 
     @Override
     public void addPotionEffect(PotionType effect, int amplifier) {
+        if (effect == PotionTypes.MINING_FATIGUE || effect == PotionTypes.HASTE || effect == PotionTypes.CONDUIT_POWER) {
+            amplifier = player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_20_5)
+                    ? VoidMath.clamp(amplifier, 0, 255)
+                    : VoidMath.clamp(amplifier, Byte.MIN_VALUE, Byte.MAX_VALUE);
+        }
         if (effect == PotionTypes.BLINDNESS && !hasPotionEffect(PotionTypes.BLINDNESS)) {
             player.checkManager.getPostPredictionCheck(SprintD.class).startedSprintingBeforeBlind = player.isSprinting;
         }

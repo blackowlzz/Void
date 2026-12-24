@@ -2,6 +2,7 @@ package ac.voidac.platform.fabric;
 
 import ac.voidac.VoidAPI;
 import ac.voidac.platform.fabric.initables.FabricBStats;
+import ac.voidac.platform.fabric.initables.FabricLoginBanListener;
 import ac.voidac.platform.fabric.initables.FabricTickEndEvent;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -29,6 +30,7 @@ public class VoidFabricEntryPoint implements PreLaunchEntrypoint, ModInitializer
         VoidAPI.INSTANCE.load(
                 platformLoader,
                 new FabricBStats(),
+                new FabricLoginBanListener(),
                 new FabricTickEndEvent()
         );
 

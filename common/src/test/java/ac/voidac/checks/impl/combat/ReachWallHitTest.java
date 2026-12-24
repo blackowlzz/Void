@@ -391,9 +391,44 @@ class ReachWallHitTest {
     }
 
     @Test
-    void preservesLegacyToleranceAtTheSameCorner() throws Exception {
+    void detectsLegacyAttacksThroughTheSealedSeamOfTheSameCorner() throws Exception {
+        for (ClientVersion version : new ClientVersion[]{ClientVersion.V_1_8, ClientVersion.V_1_16_4, ClientVersion.V_1_21}) {
+            Fixture fixture = reportedCornerFixture();
+            fixture.player.version = version;
+            assertEquals("WALL_HIT", fixture.result(), version.name());
+        }
+    }
+
+    @Test
+    void cancelsTheFirstAttackThroughASealedSeam() throws Exception {
+        for (ClientVersion version : new ClientVersion[]{ClientVersion.V_1_8, ClientVersion.V_1_16_4, ClientVersion.V_1_21, ClientVersion.V_26_2}) {
+            Fixture fixture = reportedCornerFixture();
+            fixture.player.version = version;
+            fixture.player.eyes = new double[]{1.62};
+            fixture.world.shape = (x, y, z) -> y >= 61 && y <= 65
+                    && (x == 44 && z == -291 || x == 45 && z == -291 || x == 43 && z == -292 || x == 43 && z == -293);
+            set(fixture.checks.wallHit, "blockImpossibleHits", true);
+            PacketReceiveEvent attack = fixture.attackPacket();
+            fixture.reach.onPacketReceive(attack);
+            assertTrue(attack.isCancelled(), version.name());
+        }
+    }
+
+    @Test
+    void keepsTheEdgeToleranceWhenOnlyOneSideOfTheSeamExists() throws Exception {
         Fixture fixture = reportedCornerFixture();
-        fixture.player.version = ClientVersion.V_1_8;
+        fixture.player.version = ClientVersion.V_1_16_4;
+        fixture.world.shape = (x, y, z) -> y >= 62 && y <= 64 && x == 44 && z == -291;
+        assertEquals("NONE", fixture.result());
+        fixture.world.shape = (x, y, z) -> y >= 62 && y <= 64 && x == 43 && z == -292;
+        assertEquals("NONE", fixture.result());
+    }
+
+    @Test
+    void doesNotSealASeamWithARecentlyChangedSide() throws Exception {
+        Fixture fixture = reportedCornerFixture();
+        fixture.player.version = ClientVersion.V_1_16_4;
+        fixture.checks.wallHit.handleBlockChange(43, 63, -292);
         assertEquals("NONE", fixture.result());
     }
 

@@ -239,7 +239,9 @@ public class VoidPlayer implements VoidUser {
     // Keep track of basetick stuff
     public Vector3dm baseTickAddition = new Vector3dm();
     public Vector3dm baseTickWaterPushing = new Vector3dm();
+    public Vector3dm baseTickApplied = new Vector3dm();
     public Vector3dm startTickClientVel = new Vector3dm();
+    public double preMoveY = Double.NaN;
     // For syncing the player's full swing in 1.9+
     public int movementPackets = 0;
     public VelocityData firstBreadKB = null;
@@ -254,7 +256,6 @@ public class VoidPlayer implements VoidUser {
     public Vector3d bedPosition;
     public final CoordinateShift coordinateShift = new CoordinateShift();
     public long lastBlockPlaceUseItem = 0;
-    public long lastBlockBreak = 0;
     public final AtomicInteger cancelledPackets = new AtomicInteger(0);
     public MainSupportingBlockData mainSupportingBlockData = new MainSupportingBlockData(null, false);
     public final Object2DoubleMap<FluidTag> fluidHeight = new Object2DoubleArrayMap<>(2);
@@ -286,6 +287,7 @@ public class VoidPlayer implements VoidUser {
     @Getter private boolean resetItemUsageOnSlotChange;
     @Getter private boolean resetItemUsageOnItemUse;
     @Getter private boolean coordinateOffsetCompat;
+    public boolean viaAttenuation, viaElytraAttenuation;
     // end config
     public boolean noModifyPacketPermission = false;
     public boolean noSetbackPermission = false;
@@ -410,6 +412,7 @@ public class VoidPlayer implements VoidUser {
                 PotentSulfurGeyser.launchEntityTicker(this, vector, false);
             }
 
+            vector.setY(vector.getY() + baseTickApplied.getY());
             possibleMovements.add(new VectorData(vector, VectorData.VectorType.Swimhop));
         }
 
@@ -421,7 +424,17 @@ public class VoidPlayer implements VoidUser {
         }
 
         if (lastWasClimbing != 0) {
-            possibleMovements.add(new VectorData(clientVelocity.clone().setY(lastWasClimbing + baseTickAddition.getY()), VectorData.VectorType.Climbable));
+            Vector3dm vector = clientVelocity.clone().setY(lastWasClimbing);
+            if (getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_2)) {
+                Collisions.resolveBlockEffects(this, vector, true, finalMovementsThisTick);
+            }
+
+            if (getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_2)) {
+                PotentSulfurGeyser.launchEntityTicker(this, vector, false);
+            }
+
+            vector.setY(vector.getY() + baseTickApplied.getY());
+            possibleMovements.add(new VectorData(vector, VectorData.VectorType.Climbable));
         }
 
         // Knockback takes precedence over piston pushing in my testing
@@ -477,7 +490,7 @@ public class VoidPlayer implements VoidUser {
 
             // A transaction means a new tick, so handle any block interactions
             CheckManagerListener.handleQueuedPlaces(this, false, 0, 0, System.currentTimeMillis());
-            CheckManagerListener.handleQueuedBreaks(this, false, 0, 0, System.currentTimeMillis());
+            CheckManagerListener.handleQueuedBreaks(this, false, 0, 0);
             latencyUtils.handleNettySyncTransaction(lastTransactionReceived.get());
         }
 
@@ -491,6 +504,7 @@ public class VoidPlayer implements VoidUser {
 
     public void baseTickAddVector(Vector3dm vector) {
         clientVelocity.add(vector);
+        baseTickApplied.add(vector);
     }
 
     public void trackBaseTickAddition(Vector3dm vector) {
@@ -644,9 +658,8 @@ public class VoidPlayer implements VoidUser {
         }
 
         if (viaPacketTracker == null && ViaVersionUtil.isAvailable && uuid != null) {
-            UserConnection connection = Via.getManager().getConnectionManager().getConnectedClient(uuid);
+            final UserConnection connection = getViaUserConnection();
             viaPacketTracker = connection != null ? connection.getPacketTracker() : null;
-            this.viaUserConnection = connection;
         }
 
         if (uuid != null && this.platformPlayer == null) {
@@ -1054,6 +1067,8 @@ public class VoidPlayer implements VoidUser {
         resetItemUsageOnSlotChange = config.getBooleanElse("reset-item-usage-on-slot-change", true);
         resetItemUsageOnItemUse = config.getBooleanElse("reset-item-usage-on-item-use", true);
         coordinateOffsetCompat = config.getBooleanElse("coordinate-offset-compat", false);
+        viaAttenuation = config.getBooleanElse("viaversion-attenuation", false);
+        viaElytraAttenuation = config.getBooleanElse("viaversion-elytra-attenuation", false);
         // reload all checks
         for (AbstractCheck value : checkManager.allChecks.values()) value.reload();
         // reload punishment manager
@@ -1125,13 +1140,21 @@ public class VoidPlayer implements VoidUser {
         return new Location(platformPlayer.getWorld(), this.x, this.y, this.z, this.yaw, this.pitch);
     }
 
+    public @Nullable UserConnection getViaUserConnection() {
+        if (this.viaUserConnection == null && ViaVersionUtil.isAvailable && uuid != null) {
+            this.viaUserConnection = Via.getManager().getConnectionManager().getConnectedClient(uuid);
+        }
+        return this.viaUserConnection;
+    }
+
     public int getViaTranslatedClientBlockID(int blockStateId) {
-        if (this.viaUserConnection == null) {
+        final UserConnection connection = getViaUserConnection();
+        if (connection == null) {
             return blockStateId;
         }
 
-        final ProtocolVersion clientVersion = this.viaUserConnection.getProtocolInfo().protocolVersion();
-        final ProtocolVersion serverVersion = this.viaUserConnection.getProtocolInfo().serverProtocolVersion();
+        final ProtocolVersion clientVersion = connection.getProtocolInfo().protocolVersion();
+        final ProtocolVersion serverVersion = connection.getProtocolInfo().serverProtocolVersion();
 
         final List<ProtocolPathEntry> protocolPath = Via.getManager().getProtocolManager().getProtocolPath(clientVersion, serverVersion);
         if (protocolPath == null) {

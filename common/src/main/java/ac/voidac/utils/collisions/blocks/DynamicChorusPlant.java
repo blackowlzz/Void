@@ -61,15 +61,10 @@ public class DynamicChorusPlant implements CollisionFactory {
         if (version.isOlderThanOrEquals(ClientVersion.V_1_8))
             return new SimpleCollisionBox(0, 0, 0, 1, 1, 1, true);
 
-        // Player is 1.12- on 1.13 server
-        // Player is 1.12 on 1.12 server
-        if (version.isOlderThanOrEquals(ClientVersion.V_1_12_2)) {
-            return getLegacyBoundingBox(player, version, x, y, z);
-        }
-
         Set<BlockFace> directions;
 
-        if (PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_1_13)) {
+        if (version.isNewerThanOrEquals(ClientVersion.V_1_13)
+                && PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_1_13)) {
             // Player is 1.13 on 1.13 server
             directions = new HashSet<>();
             if (block.getWest() == West.TRUE) directions.add(BlockFace.WEST);
@@ -79,14 +74,13 @@ public class DynamicChorusPlant implements CollisionFactory {
             if (block.isUp()) directions.add(BlockFace.UP);
             if (block.isDown()) directions.add(BlockFace.DOWN);
         } else {
-            // Player is 1.13 on 1.12 server
+            // Player is 1.13 on 1.12 server, or 1.12-
             directions = getLegacyStates(player, version, x, y, z);
         }
-        // Player is 1.13+ on 1.13+ server
         return modernShapes[getAABBIndex(directions)].copy();
     }
 
-    public CollisionBox getLegacyBoundingBox(VoidPlayer player, ClientVersion version, int x, int y, int z) {
+    public static CollisionBox getLegacyHitbox(VoidPlayer player, ClientVersion version, int x, int y, int z) {
         Set<BlockFace> faces = getLegacyStates(player, version, x, y, z);
 
         float f1 = faces.contains(BlockFace.WEST) ? 0.0F : 0.1875F;
@@ -99,7 +93,7 @@ public class DynamicChorusPlant implements CollisionFactory {
         return new SimpleCollisionBox(f1, f2, f3, f4, f5, f6);
     }
 
-    public Set<BlockFace> getLegacyStates(VoidPlayer player, ClientVersion version, int x, int y, int z) {
+    private static Set<BlockFace> getLegacyStates(VoidPlayer player, ClientVersion version, int x, int y, int z) {
         Set<BlockFace> faces = new HashSet<>();
 
         // 1.13 clients on 1.12 servers don't see chorus flowers attached to chorus because of a ViaVersion bug
@@ -120,16 +114,16 @@ public class DynamicChorusPlant implements CollisionFactory {
             faces.add(BlockFace.UP);
         }
         if (northBlock == StateTypes.CHORUS_PLANT || northBlock == versionFlower) {
-            faces.add(BlockFace.EAST);
+            faces.add(BlockFace.NORTH);
         }
         if (eastBlock == StateTypes.CHORUS_PLANT || eastBlock == versionFlower) {
             faces.add(BlockFace.EAST);
         }
         if (southBlock == StateTypes.CHORUS_PLANT || southBlock == versionFlower) {
-            faces.add(BlockFace.NORTH);
+            faces.add(BlockFace.SOUTH);
         }
         if (westBlock == StateTypes.CHORUS_PLANT || westBlock == versionFlower) {
-            faces.add(BlockFace.NORTH);
+            faces.add(BlockFace.WEST);
         }
 
         return faces;

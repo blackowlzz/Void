@@ -12,6 +12,9 @@ plugins {
     void.`jij-conventions`
 }
 
+val legacyCloudMc1215: Configuration by configurations.creating { isTransitive = false }
+val legacyCloudMc119: Configuration by configurations.creating { isTransitive = false }
+
 dependencies {
     minecraft("com.mojang:minecraft:$minecraft_version")
     mappings(loom.officialMojangMappings())
@@ -21,6 +24,9 @@ dependencies {
 
     modImplementation(libs.cloud.fabric)
     modImplementation(libs.fabric.loader)
+    implementation(libs.sqlite.jdbc)
+    legacyCloudMc1215(libs.cloud.fabric.mc1215)
+    legacyCloudMc119(libs.cloud.fabric.mc119)
     if (BuildConfig.shadePE) {
         modImplementation(libs.packetevents.fabric)
     } else {
@@ -136,6 +142,7 @@ subprojects.forEach {
 }
 
 tasks.remapJar.configure {
+    nestedJars.from(legacyCloudMc1215, legacyCloudMc119)
     subprojects.forEach { subproject ->
         subproject.tasks.matching { it.name == "remapJar" }.configureEach {
             nestedJars.from(this)

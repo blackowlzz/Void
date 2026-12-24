@@ -113,6 +113,21 @@ public class DynamicStair implements CollisionFactory {
 
     @Override
     public CollisionBox fetch(VoidPlayer player, ClientVersion version, WrappedBlockState block, int x, int y, int z) {
+        return (block.getHalf() == Half.BOTTOM ? BOTTOM_SHAPES : TOP_SHAPES)[quarters(player, version, block, x, y, z)].copy();
+    }
+
+    public static boolean isSideFull(VoidPlayer player, ClientVersion version, WrappedBlockState block, int x, int y, int z, BlockFace side) {
+        int needed = switch (side) {
+            case NORTH -> 1 | 2;
+            case SOUTH -> 4 | 8;
+            case WEST -> 1 | 4;
+            case EAST -> 2 | 8;
+            default -> 0;
+        };
+        return needed != 0 && (quarters(player, version, block, x, y, z) & needed) == needed;
+    }
+
+    private static int quarters(VoidPlayer player, ClientVersion version, WrappedBlockState block, int x, int y, int z) {
         int shapeOrdinal;
         // If server is 1.13+ and client is also 1.13+, we can read the block's data directly
         if (PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_1_13)
@@ -122,14 +137,14 @@ public class DynamicStair implements CollisionFactory {
             EnumShape shape = getStairsShape(player, block, x, y, z);
             shapeOrdinal = shape.ordinal();
         }
-        return (block.getHalf() == Half.BOTTOM ? BOTTOM_SHAPES : TOP_SHAPES)[SHAPE_BY_STATE[getShapeIndex(block, shapeOrdinal)]].copy();
+        return SHAPE_BY_STATE[getShapeIndex(block, shapeOrdinal)];
     }
 
-    private int getShapeIndex(WrappedBlockState state, int shapeOrdinal) {
+    private static int getShapeIndex(WrappedBlockState state, int shapeOrdinal) {
         return shapeOrdinal * 4 + directionToValue(state.getFacing());
     }
 
-    private int directionToValue(BlockFace face) {
+    private static int directionToValue(BlockFace face) {
         return switch (face) {
             case NORTH -> 2;
             case SOUTH -> 0;
@@ -139,7 +154,7 @@ public class DynamicStair implements CollisionFactory {
         };
     }
 
-    private EnumShape toEnumShape(Shape shape) {
+    private static EnumShape toEnumShape(Shape shape) {
         return switch (shape) {
             case INNER_LEFT -> EnumShape.INNER_LEFT;
             case INNER_RIGHT -> EnumShape.INNER_RIGHT;

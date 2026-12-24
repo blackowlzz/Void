@@ -33,7 +33,7 @@ public class MultiActionsE extends Check implements PacketCheck {
             }
         }
 
-        if (!isAsync(event.getPacketType())) {
+        if (!isAsync(event)) {
             dropping = false;
         }
 

@@ -99,9 +99,12 @@ public final class VoidConfigSpecs {
      *
      * <p>v35 → v36: adds the {@code unverified-dev-debug-greet} flag (debug info sent to the Void developer
      * on join, on by default). No value migration needed, new key auto-lifts from the bundled default.
+     *
+     * <p>v36 → v37: adds the {@code attribute-swap-checks} and {@code attribute-swap-experimental-checks} flags
+     * and the {@code AttributeSwapB} section. No value migration needed, new keys auto-lift from the bundled default.
      */
     public static @NotNull ConfigUpdater.Spec mainConfig() {
-          return ConfigUpdater.Spec.builder("/config/", 36, ConfigUpdater.ConfigFlavor.V2)
+          return ConfigUpdater.Spec.builder("/config/", 38, ConfigUpdater.ConfigFlavor.V2)
                 .migration(10, ctx -> {
                     String typeRaw = ctx.input().getString("history.database.type");
                     String type = typeRaw == null ? null : typeRaw.trim().toUpperCase(Locale.ROOT);

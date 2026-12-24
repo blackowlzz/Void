@@ -22,6 +22,10 @@ import java.util.Set;
 public class PredictionEngineNormal extends PredictionEngine {
 
     public static void staticVectorEndOfTick(VoidPlayer player, Vector3dm vector) {
+        staticVectorEndOfTick(player, vector, vector.getY());
+    }
+
+    public static void staticVectorEndOfTick(VoidPlayer player, Vector3dm vector, double fallingY) {
         double adjustedY = vector.getY();
         final OptionalInt levitation = player.compensatedEntities.getPotionLevelForPlayer(PotionTypes.LEVITATION);
         if (levitation.isPresent()) {
@@ -33,7 +37,7 @@ public class PredictionEngineNormal extends PredictionEngine {
             // so that a player hitting their head (actualMovement.Y > 0) while under
             // Slow Falling still gets reduced gravity on the next tick.
             double gravity = player.compensatedEntities.self.getAttributeValue(Attributes.GRAVITY);
-            if (vector.getY() <= 0 && player.compensatedEntities.getSlowFallingAmplifier().isPresent()) {
+            if (fallingY <= 0 && player.compensatedEntities.getSlowFallingAmplifier().isPresent()) {
                 gravity = player.getClientVersion().isOlderThan(ClientVersion.V_1_20_5) ? 0.01 : Math.min(gravity, 0.01);
             }
             adjustedY -= gravity;
@@ -96,13 +100,17 @@ public class PredictionEngineNormal extends PredictionEngine {
                 || !Collisions.isEmpty(player, player.boundingBox.copy().expand(
                 player.clientVelocity.getX(), 0, player.clientVelocity.getZ()).expand(0.5, -SimpleCollisionBox.COLLISION_EPSILON, 0.5))) || walkingOnPowderSnow) {
             Vector3dm ladderVelocity = player.clientVelocity.clone().setY(0.2);
-            staticVectorEndOfTick(player, ladderVelocity);
+            staticVectorEndOfTick(player, ladderVelocity, slowFallingY(player, player.clientVelocity.getY()));
             player.lastWasClimbing = ladderVelocity.getY();
         }
 
         for (VectorData vector : player.getPossibleVelocitiesMinusKnockback()) {
-            staticVectorEndOfTick(player, vector.vector);
+            staticVectorEndOfTick(player, vector.vector, slowFallingY(player, vector.vector.getY()));
         }
+    }
+
+    private static double slowFallingY(VoidPlayer player, double afterMoveY) {
+        return player.getClientVersion().isOlderThan(ClientVersion.V_1_21_2) && !Double.isNaN(player.preMoveY) ? player.preMoveY : afterMoveY;
     }
 
     @Override

@@ -47,6 +47,7 @@ public final class PlayerBaseTick {
         // Keep track of basetick stuff
         player.baseTickAddition = new Vector3dm();
         player.baseTickWaterPushing = new Vector3dm();
+        player.baseTickApplied = new Vector3dm();
 
         if (player.isFlying && player.isSneaking && !player.inVehicle()) {
             Vector3dm flyingShift = new Vector3dm(0, player.flySpeed * -3, 0);
@@ -163,6 +164,7 @@ public final class PlayerBaseTick {
     public static void updatePowderSnow(VoidPlayer player) {
         // Pre-1.17 clients don't have powder snow and therefore don't desync
         if (player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_16_4)) return;
+        if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_5)) return;
 
         final ValuedAttribute playerSpeed = player.compensatedEntities.self.getAttribute(Attributes.MOVEMENT_SPEED).orElseThrow();
 

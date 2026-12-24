@@ -4,7 +4,6 @@ import ac.voidac.platform.api.entity.VoidEntity;
 import ac.voidac.platform.api.player.AbstractPlatformPlayerFactory;
 import ac.voidac.platform.api.player.OfflinePlatformPlayer;
 import ac.voidac.platform.fabric.VoidFabricLoaderPlugin;
-import com.mojang.authlib.GameProfile;
 import lombok.RequiredArgsConstructor;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
@@ -69,20 +68,18 @@ public class FabricPlatformPlayerFactory extends AbstractPlatformPlayerFactory<S
     public OfflinePlatformPlayer getOfflineFromName(@NotNull String name) {
         OfflinePlatformPlayer result = this.getFromName(name);
         if (result == null) {
-            GameProfile profile = null;
             // Only fetch an online UUID in online mode
             // TODO (cross-platform) add a config option for "offline-mode" servers with online-mode behind a proxy
             if (VoidFabricLoaderPlugin.FABRIC_SERVER.usesAuthentication()) {
                 // THIS CAN BLOCK THE CALLING THREAD!
-                profile = VoidFabricLoaderPlugin.LOADER.getPlatformServer().getProfileByName(name);
+                result = VoidFabricLoaderPlugin.LOADER.getPlatformServer().findOfflinePlayer(name);
             }
 
-            result = this.getOfflinePlayer(profile != null
-                    // Use the GameProfile even when we get a UUID so we ensure we still have a name
-                    ? profile
-                    // Make an OfflinePlayer using an offline mode UUID since the name has no profile
-                    : new GameProfile(UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(StandardCharsets.UTF_8)), name)
-            );
+            if (result == null) {
+                UUID offlineUuid = UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(StandardCharsets.UTF_8));
+                result = new FabricOfflinePlatformPlayer(offlineUuid, name);
+            }
+            this.offlinePlatformPlayerCache.put(result.getUniqueId(), result);
         } else {
             this.offlinePlatformPlayerCache.remove(result.getUniqueId());
         }
@@ -107,12 +104,6 @@ public class FabricPlatformPlayerFactory extends AbstractPlatformPlayerFactory<S
         players.addAll(this.getOnlinePlayers());
 
         return players;
-    }
-
-    public OfflinePlatformPlayer getOfflinePlayer(GameProfile profile) {
-        OfflinePlatformPlayer player = new FabricOfflinePlatformPlayer(profile.getId(), profile.getName());
-        this.offlinePlatformPlayerCache.put(profile.getId(), player);
-        return player;
     }
 
     @Override

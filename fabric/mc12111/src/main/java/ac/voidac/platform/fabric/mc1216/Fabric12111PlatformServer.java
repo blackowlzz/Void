@@ -1,12 +1,11 @@
 package ac.voidac.platform.fabric.mc1216;
 
 import ac.voidac.platform.fabric.VoidFabricLoaderPlugin;
-import ac.voidac.platform.fabric.mc1205.Fabric1203PlatformServer;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.server.permissions.Permission;
 import net.minecraft.server.permissions.PermissionLevel;
 
-public class Fabric12111PlatformServer extends Fabric1203PlatformServer {
+public class Fabric12111PlatformServer extends Fabric1219PlatformServer {
 
     @Override
     public int getOperatorPermissionLevel() {

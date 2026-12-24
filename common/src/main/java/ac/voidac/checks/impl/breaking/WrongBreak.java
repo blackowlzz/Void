@@ -6,18 +6,16 @@ import ac.voidac.checks.type.BlockBreakCheck;
 import ac.voidac.player.VoidPlayer;
 import ac.voidac.utils.anticheat.MessageUtil;
 import ac.voidac.utils.anticheat.update.BlockBreak;
-import com.github.retrooper.packetevents.PacketEvents;
-import com.github.retrooper.packetevents.manager.server.ServerVersion;
+import ac.voidac.utils.nmsutil.BlockBreakSpeed;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.DiggingAction;
 import com.github.retrooper.packetevents.protocol.world.states.WrappedBlockState;
 import com.github.retrooper.packetevents.util.Vector3i;
 
-import static ac.voidac.utils.nmsutil.BlockBreakSpeed.getBlockDamage;
 
 @CheckData(name = "WrongBreak", stableKey = "void.breaking.wrong_break")
 public class WrongBreak extends Check implements BlockBreakCheck {
-    private final int exemptedY = player.getClientVersion().isOlderThan(ClientVersion.V_1_8) ? 255 : (PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_1_14) ? -1 : 4095);
+    private final int exemptedY = player.getClientVersion().isOlderThan(ClientVersion.V_1_8) ? 255 : -1;
     private boolean lastBlockWasInstantBreak = false;
     private Vector3i lastBlock, lastCancelledBlock, lastLastBlock = null;
 
@@ -36,7 +34,7 @@ public class WrongBreak extends Check implements BlockBreakCheck {
             return false;
 
         // and if this block is not an instant break
-        return player.getClientVersion().isOlderThan(ClientVersion.V_1_14_4) || getBlockDamage(player, block) < 1;
+        return player.getClientVersion().isOlderThan(ClientVersion.V_1_14_4) || !BlockBreakSpeed.couldInstantlyBreakBlock(player, block.getType());
     }
 
     @Override
@@ -44,7 +42,7 @@ public class WrongBreak extends Check implements BlockBreakCheck {
         if (blockBreak.action == DiggingAction.START_DIGGING) {
             final Vector3i pos = blockBreak.position;
 
-            lastBlockWasInstantBreak = getBlockDamage(player, blockBreak.block) >= 1;
+            lastBlockWasInstantBreak = BlockBreakSpeed.couldInstantlyBreakBlock(player, blockBreak.block.getType());
             lastCancelledBlock = null;
             lastLastBlock = lastBlock;
             lastBlock = pos;

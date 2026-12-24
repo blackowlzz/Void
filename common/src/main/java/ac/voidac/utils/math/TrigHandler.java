@@ -37,8 +37,9 @@ public class TrigHandler {
     }
 
     public Vector3dm getShitMathMovement(Vector3dm wantedMovement, float f, float f2) {
-        float f3 = player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_8) ? OptifineFastMath.sin(VoidMath.radians(f2)) : LegacyFastMath.sin(VoidMath.radians(f2));
-        float f4 = player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_8) ? OptifineFastMath.cos(VoidMath.radians(f2)) : LegacyFastMath.cos(VoidMath.radians(f2));
+        float radians = VoidMath.radians(f2);
+        float f3 = fastSin(radians);
+        float f4 = fastCos(radians);
 
         float bestTheoreticalX = (float) (f3 * wantedMovement.getZ() + f4 * wantedMovement.getX()) / (f3 * f3 + f4 * f4) / f;
         float bestTheoreticalZ = (float) (-f3 * wantedMovement.getX() + f4 * wantedMovement.getZ()) / (f3 * f3 + f4 * f4) / f;
@@ -71,6 +72,8 @@ public class TrigHandler {
             // Support diagonal inputs
             minFastMathHorizontal = Math.min(minFastMathHorizontal, Math.abs(fastMath.getX() - fastMath.getZ()));
 
+            if (minCorrectHorizontal == minFastMathHorizontal) return;
+
             boolean newVanilla = minCorrectHorizontal < minFastMathHorizontal;
 
             buffer += newVanilla != this.isVanillaMath ? 1 : -0.25;
@@ -91,9 +94,7 @@ public class TrigHandler {
                     : VanillaMath.sin(value);
         }
 
-        return player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_8)
-                ? OptifineFastMath.sin(value)
-                : LegacyFastMath.sin(value);
+        return fastSin(value);
     }
 
     public float cos(float value) {
@@ -103,6 +104,18 @@ public class TrigHandler {
                     : VanillaMath.cos(value);
         }
 
+        return fastCos(value);
+    }
+
+    private float fastSin(float value) {
+        if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_11)) return ModernOptifineFastMath.sin(value);
+        return player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_8)
+                ? OptifineFastMath.sin(value)
+                : LegacyFastMath.sin(value);
+    }
+
+    private float fastCos(float value) {
+        if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_11)) return ModernOptifineFastMath.cos(value);
         return player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_8)
                 ? OptifineFastMath.cos(value)
                 : LegacyFastMath.cos(value);

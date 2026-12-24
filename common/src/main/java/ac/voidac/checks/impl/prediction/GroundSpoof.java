@@ -29,8 +29,9 @@ public class GroundSpoof extends Check implements PostPredictionCheck {
         // Viaversion sends wrong ground status... (doesn't matter but is annoying)
         if (player.packetStateData.lastPacketWasTeleport) return;
 
-        if (player.clientClaimsLastOnGround != player.onGround) {
-            flagAndAlertWithSetback("claimed " + player.clientClaimsLastOnGround);
+        if (player.clientClaimsLastOnGround != player.onGround
+                && flagAndAlertWithSetback("claimed " + player.clientClaimsLastOnGround)
+                && shouldModifyPackets()) {
             player.checkManager.getNoFall().flipPlayerGroundStatus = true;
         }
     }

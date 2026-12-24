@@ -106,16 +106,22 @@ public class CompensatedWorld implements PacketWorld {
     }
 
     public void handlePredictionConfirmation(int prediction) {
-        for (Iterator<Int2ObjectMap.Entry<List<Vector3i>>> it = serverIsCurrentlyProcessingThesePredictions.int2ObjectEntrySet().iterator(); it.hasNext(); ) {
-            Map.Entry<Integer, List<Vector3i>> iter = it.next();
+        if (player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_18_2)) return;
+        if (serverIsCurrentlyProcessingThesePredictions.isEmpty() && player.placeUseItemPackets.isEmpty()) return;
+
+        player.sendTransaction();
+        player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> {
             // no break on the first miss: the map isn't ordered, so anything
             // sitting behind a higher id would never get applied and you'd be
             // left staring at a block that isn't there
-            if (iter.getKey() <= prediction) {
-                applyBlockChanges(iter.getValue());
-                it.remove();
+            for (Iterator<Int2ObjectMap.Entry<List<Vector3i>>> it = serverIsCurrentlyProcessingThesePredictions.int2ObjectEntrySet().iterator(); it.hasNext(); ) {
+                Map.Entry<Integer, List<Vector3i>> iter = it.next();
+                if (iter.getKey() <= prediction) {
+                    revertPredictions(iter.getValue());
+                    it.remove();
+                }
             }
-        }
+        });
     }
 
     /** Wipe pending block state. A dimension change invalidates all of it. */
@@ -147,7 +153,11 @@ public class CompensatedWorld implements PacketWorld {
 
     private void applyBlockChanges(List<Vector3i> toApplyBlocks) {
         player.sendTransaction();
-        player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> toApplyBlocks.forEach(vector3i -> {
+        player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> revertPredictions(toApplyBlocks));
+    }
+
+    private void revertPredictions(List<Vector3i> toApplyBlocks) {
+        toApplyBlocks.forEach(vector3i -> {
             BlockPrediction predictionData = originalServerBlocks.get(vector3i.getSerializedPosition());
 
             // We are the last to care about this prediction, remove it to stop memory leak
@@ -156,7 +166,7 @@ public class CompensatedWorld implements PacketWorld {
                 originalServerBlocks.remove(vector3i.getSerializedPosition());
                 handleAck(vector3i, predictionData.getOriginalBlockId(), predictionData.getPlayerPosition());
             }
-        }));
+        });
     }
 
     private void handleAck(Vector3i vector3i, int originalBlockId, Vector3d playerPosition) {
@@ -175,7 +185,7 @@ public class CompensatedWorld implements PacketWorld {
             WrappedBlockState state = WrappedBlockState.getByGlobalId(blockVersion, originalBlockId);
 
             // The player will teleport themselves if they get stuck in the reverted block
-            if (playerPosition != null && CollisionData.getData(state.getType()).getMovementCollisionBox(player, player.getClientVersion(), state, vector3i.getX(), vector3i.getY(), vector3i.getZ()).isIntersected(player.boundingBox)) {
+            if (playerPosition != null && isStuckInRevertedBlock(vector3i, state)) {
                 player.lastX = player.x;
                 player.lastY = player.y;
                 player.lastZ = player.z;
@@ -184,6 +194,18 @@ public class CompensatedWorld implements PacketWorld {
                 player.z = playerPosition.getZ();
                 player.boundingBox = GetBoundingBox.getCollisionBoxForPlayer(player, player.x, player.y, player.z);
             }
+        }
+    }
+
+    private boolean isStuckInRevertedBlock(Vector3i pos, WrappedBlockState state) {
+        if (player.getClientVersion().isOlderThan(ClientVersion.V_1_16_2)) return true;
+
+        final double lastY = player.lastY;
+        player.lastY = player.y;
+        try {
+            return CollisionData.getData(state.getType()).getMovementCollisionBox(player, player.getClientVersion(), state, pos.getX(), pos.getY(), pos.getZ()).isIntersected(player.boundingBox);
+        } finally {
+            player.lastY = lastY;
         }
     }
 
@@ -317,18 +339,17 @@ public class CompensatedWorld implements PacketWorld {
             WrappedBlockState previousState = chunk.get(blockVersion, x & 0xF, offsetY & 0xF, z & 0xF);
             WrappedBlockState newState = WrappedBlockState.getByGlobalId(blockVersion, combinedID);
 
-            // The method also gets called for the previous state before replacement
-            player.pointThreeEstimator.handleChangeBlock(x, y, z, previousState);
-
             if (chunk.getBlockId(x & 0xF, offsetY & 0xF, z & 0xF) != combinedID) {
+                // The method also gets called for the previous state before replacement
+                player.pointThreeEstimator.handleChangeBlock(x, y, z, previousState);
                 player.checkManager.getCheck(WallHit.class).handleBlockChange(x, y, z);
+
+                chunk.set(x & 0xF, offsetY & 0xF, z & 0xF, combinedID);
+                player.compensatedGeysers.updateBlock(x, y, z, previousState, newState, minHeight);
+
+                // Handle stupidity such as fluids changing in idle ticks.
+                player.pointThreeEstimator.handleChangeBlock(x, y, z, newState);
             }
-
-            chunk.set(x & 0xF, offsetY & 0xF, z & 0xF, combinedID);
-            player.compensatedGeysers.updateBlock(x, y, z, previousState, newState, minHeight);
-
-            // Handle stupidity such as fluids changing in idle ticks.
-            player.pointThreeEstimator.handleChangeBlock(x, y, z, newState);
         }
     }
 

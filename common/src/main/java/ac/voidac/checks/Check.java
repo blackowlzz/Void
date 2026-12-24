@@ -6,10 +6,12 @@ import ac.voidac.api.AbstractCheck;
 import ac.voidac.api.config.ConfigManager;
 import ac.voidac.api.event.events.FlagEvent;
 import ac.voidac.player.VoidPlayer;
+import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.DiggingAction;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPluginMessage;
 import lombok.Getter;
 import lombok.Setter;
 import org.jetbrains.annotations.NotNull;
@@ -43,6 +45,9 @@ public class Check extends VoidProcessor implements AbstractCheck {
     private boolean experimental;
     private boolean killauraDedicated;
     private boolean killauraDedicatedEnabled;
+    private boolean attributeSwap;
+    private boolean attributeSwapEnabled;
+    private boolean attributeSwapExperimentalEnabled;
     private @Setter boolean isEnabled;
 
     private boolean exemptPermission;
@@ -63,6 +68,7 @@ public class Check extends VoidProcessor implements AbstractCheck {
             this.defaultSetbackVL = checkData.setback();
             this.alternativeName = checkData.alternativeName();
             this.killauraDedicated = checkData.killauraDedicated();
+            this.attributeSwap = checkData.attributeSwap();
             this.experimental = checkData.experimental() || killauraDedicated;
             this.defaultDescription = checkData.description();
             this.stableKey = checkData.stableKey();
@@ -74,7 +80,12 @@ public class Check extends VoidProcessor implements AbstractCheck {
 
     public final boolean isFeatureEnabled() {
         if (killauraDedicated) return killauraDedicatedEnabled;
+        if (attributeSwap) return experimental ? attributeSwapExperimentalEnabled : attributeSwapEnabled;
         return !experimental || player.isExperimentalChecks();
+    }
+
+    public final boolean isAlertOnly() {
+        return killauraDedicated || attributeSwap && experimental;
     }
 
     public boolean shouldModifyPackets() {
@@ -161,6 +172,8 @@ public class Check extends VoidProcessor implements AbstractCheck {
         setbackVL = configuration.getDoubleElse(configName + ".setbackvl", defaultSetbackVL);
         displayName = configuration.getStringElse(configName + ".displayname", checkName);
         killauraDedicatedEnabled = configuration.getBooleanElse("killaura-dedicated-experimental-checks", false);
+        attributeSwapEnabled = configuration.getBooleanElse("attribute-swap-checks", true);
+        attributeSwapExperimentalEnabled = configuration.getBooleanElse("attribute-swap-experimental-checks", false);
         description = configuration.getStringElse(configName + ".description", defaultDescription);
 
         if (setbackVL == -1) setbackVL = Double.MAX_VALUE;
@@ -200,6 +213,13 @@ public class Check extends VoidProcessor implements AbstractCheck {
         return packetType == PacketType.Play.Client.KEEP_ALIVE
                 || packetType == PacketType.Play.Client.CHUNK_BATCH_ACK
                 || packetType == PacketType.Play.Client.RESOURCE_PACK_STATUS;
+    }
+
+    public static boolean isAsync(PacketReceiveEvent event) {
+        if (isAsync(event.getPacketType())) return true;
+        if (event.getPacketType() != PacketType.Play.Client.PLUGIN_MESSAGE) return false;
+        String channel = new WrapperPlayClientPluginMessage(event).getChannelName();
+        return !channel.startsWith("minecraft:") && !channel.startsWith("MC|");
     }
 
     public static boolean isAnimation(PacketTypeCommon packetType) {

@@ -7,55 +7,49 @@ import ac.voidac.utils.data.packetentity.PacketEntity;
 import com.github.retrooper.packetevents.event.PacketSendEvent;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerCamera;
-
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.List;
+import lombok.Getter;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 public class CompensatedCameraEntity extends Check implements PacketCheck {
-    private final ArrayDeque<PacketEntity> entities = new ArrayDeque<>(1);
+    private @NotNull PacketEntity camera;
+    private @Nullable PacketEntity previousCamera;
+    @Getter
+    private boolean isSelf;
 
     public CompensatedCameraEntity(VoidPlayer player) {
         super(player);
-        entities.add(player.compensatedEntities.self);
+        reset();
     }
 
     @Override
     public void onPacketSend(PacketSendEvent event) {
         if (event.getPacketType() != PacketType.Play.Server.CAMERA) return;
-        int camera = new WrapperPlayServerCamera(event).getCameraId();
+        int cameraId = new WrapperPlayServerCamera(event).getCameraId();
         player.sendTransaction();
 
         player.addRealTimeTaskNow(() -> {
-            PacketEntity entity = player.compensatedEntities.getEntity(camera);
-            if (entity != null) {
-                entities.add(entity);
-            }
+            PacketEntity entity = player.compensatedEntities.getEntity(cameraId);
+            if (entity == null || entity == camera) return;
+            previousCamera = camera;
+            camera = entity;
+            update();
         });
 
         player.addRealTimeTaskNext(() -> {
-            while (entities.size() > 1) {
-                entities.poll();
-            }
-
-            if (entities.isEmpty()) {
-                entities.add(player.compensatedEntities.self);
-            }
+            if (previousCamera == null) return;
+            previousCamera = null;
+            update();
         });
     }
 
-    public boolean isSelf() {
-        PacketEntity self = player.compensatedEntities.self;
-        for (PacketEntity entity : entities) {
-            if (entity != self) {
-                return false;
-            }
-        }
-
-        return true;
+    public void reset() {
+        camera = player.compensatedEntities.self;
+        previousCamera = null;
+        update();
     }
 
-    public List<PacketEntity> getPossibilities() {
-        return new ArrayList<>(entities);
+    private void update() {
+        isSelf = camera == player.compensatedEntities.self && previousCamera == null;
     }
 }

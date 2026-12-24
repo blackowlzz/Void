@@ -5,6 +5,7 @@ import ac.voidac.checks.impl.badpackets.BadPacketsE;
 import ac.voidac.checks.impl.badpackets.BadPacketsF;
 import ac.voidac.checks.impl.badpackets.BadPacketsG;
 import ac.voidac.checks.impl.badpackets.BadPacketsH;
+import ac.voidac.checks.impl.badpackets.BadPacketsM;
 import ac.voidac.checks.impl.elytra.ElytraC;
 import ac.voidac.player.VoidPlayer;
 import ac.voidac.utils.data.KnownInput;
@@ -97,13 +98,16 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
             player.sendTransaction();
 
             if (health.getFood() == 20) { // Split so transaction before packet
-                player.latencyUtils.addRealTimeTask(player.lastTransactionReceived.get(), () -> player.food = 20);
+                player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> player.food = 20);
             } else { // Split so transaction after packet
-                player.latencyUtils.addRealTimeTask(player.lastTransactionReceived.get() + 1, () -> player.food = health.getFood());
+                player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get() + 1, () -> player.food = health.getFood());
             }
 
             if (health.getHealth() <= 0) {
-                player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> player.compensatedEntities.self.isDead = true);
+                player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> {
+                    player.compensatedEntities.self.isDead = true;
+                    player.checkManager.getPacketCheck(BadPacketsM.class).onDeath();
+                });
             } else {
                 player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get() + 1, () -> player.compensatedEntities.self.isDead = false);
             }
@@ -121,6 +125,11 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
             player.dimensionType = joinGame.getDimensionType();
             player.worldName = joinGame.getWorldName();
 
+            if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_15)
+                    && event.getServerVersion().isNewerThanOrEquals(ServerVersion.V_1_15)) {
+                player.packetStateData.showsDeathScreen = joinGame.isRespawnScreenEnabled();
+            }
+
             if (PacketEvents.getAPI().getServerManager().getVersion().isOlderThan(ServerVersion.V_1_17))
                 return;
             player.compensatedWorld.setDimension(joinGame.getDimensionType(), event.getUser());
@@ -132,6 +141,7 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
             VoidPlayer player = VoidAPI.INSTANCE.getPlayerDataManager().getPlayer(event.getUser());
             if (player == null) return;
 
+            player.sendTransaction();
             List<Runnable> tasks = event.getTasksAfterSend();
             tasks.add(player::sendTransaction);
 
@@ -147,7 +157,9 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
                 player.antiEspManager.clearWorldState();
             }
 
-            player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get() + 1, () -> {
+            player.addRealTimeTaskNow(player.cameraEntity::reset);
+
+            player.addRealTimeTaskNext(() -> {
                 // From 1.16 to 1.19, this doesn't get set to false for whatever reason
                 if (player.getClientVersion().isOlderThan(ClientVersion.V_1_16) || player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_20)) {
                     player.isSneaking = false;
@@ -161,6 +173,8 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
                 player.packetStateData.packetPlayerOnGround = false; // If somewhere else pulls last ground to fix other issues
                 player.packetStateData.lastClaimedPosition = new Vector3d();
                 player.filterMojangStupidityOnMojangStupidity = new Vector3d();
+
+                player.checkManager.getPacketCheck(BadPacketsM.class).onRespawn();
 
                 final boolean keepTrackedData = this.hasFlag(respawn, KEEP_TRACKED_DATA);
 
@@ -206,6 +220,7 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
 
                 player.compensatedEntities.serverPlayerVehicle = null; // All entities get removed on respawn
                 player.compensatedEntities.self = new PacketEntitySelf(player, player.compensatedEntities.self);
+                player.cameraEntity.reset();
                 player.compensatedEntities.selfTrackedEntity = new TrackerData(0, 0, 0, 0, 0, EntityTypes.PLAYER, player.lastTransactionSent.get());
 
                 if (player.getClientVersion().isOlderThan(ClientVersion.V_1_14)) { // 1.14+ players send a packet for this, listen for it instead
@@ -216,7 +231,9 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
                     player.compensatedEntities.hasSprintingAttributeEnabled = false;
                 }
                 player.pose = Pose.STANDING;
-                player.clientVelocity = new Vector3dm();
+                if (!keepTrackedData || player.getClientVersion().isOlderThan(ClientVersion.V_1_21_2)) {
+                    player.clientVelocity = new Vector3dm();
+                }
                 if (!VoidAPI.INSTANCE.getSpectateManager().isSpectating(player.uuid)) {
                     player.gamemode = respawn.getGameMode();
                 }

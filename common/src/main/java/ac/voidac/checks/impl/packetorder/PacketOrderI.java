@@ -11,6 +11,7 @@ import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.GameMode;
+import com.github.retrooper.packetevents.protocol.world.states.WrappedBlockState;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientInteractEntity;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerDigging;
 
@@ -25,7 +26,9 @@ public class PacketOrderI extends Check implements PostPredictionCheck {
     private boolean exemptPlacingWhileDigging;
 
     private boolean setback;
-    private boolean digging; // for placing
+    private boolean cancelledDigging;
+    private WrappedBlockState startedDiggingBlock;
+    private boolean digging;
     private final ArrayDeque<String> flags = new ArrayDeque<>();
 
     @Override
@@ -47,6 +50,15 @@ public class PacketOrderI extends Check implements PostPredictionCheck {
         }
 
         if (event.getPacketType() == PacketType.Play.Client.PLAYER_BLOCK_PLACEMENT || event.getPacketType() == PacketType.Play.Client.USE_ITEM) {
+            digging |= cancelledDigging;
+
+            if (startedDiggingBlock != null && !digging) {
+                double damage = BlockBreakSpeed.getBlockDamage(player, startedDiggingBlock);
+                if (damage < 1 && (damage > 0 || player.gamemode != GameMode.CREATIVE)) {
+                    digging = true;
+                }
+            }
+
             if (player.packetOrderProcessor.isReleasing() || digging) {
                 String verbose = "type=place/use, releasing=" + player.packetOrderProcessor.isReleasing() + ", digging=" + digging;
                 if (!player.canSkipTicks()) {
@@ -88,21 +100,28 @@ public class PacketOrderI extends Check implements PostPredictionCheck {
                     }
                     break;
                 case START_DIGGING:
-                    double damage = BlockBreakSpeed.getBlockDamage(player, player.compensatedWorld.getBlock(packet.getBlockPosition()));
-                    if (damage >= 1 || damage <= 0 && player.gamemode == GameMode.CREATIVE) {
-                        return;
+                    if (shouldCheckPlacingWhileDigging()) {
+                        cancelledDigging = false;
+                        startedDiggingBlock = player.compensatedWorld.getBlock(packet.getBlockPosition());
                     }
-                case CANCELLED_DIGGING, FINISHED_DIGGING:
-                    if (exemptPlacingWhileDigging || player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_7_10)) {
-                        return;
-                    }
-                    digging = true;
+                    break;
+                case CANCELLED_DIGGING:
+                    cancelledDigging = shouldCheckPlacingWhileDigging();
+                    break;
+                case FINISHED_DIGGING:
+                    digging = shouldCheckPlacingWhileDigging();
+                    break;
             }
         }
 
         if (!player.cameraEntity.isSelf() || isTickPacket(event.getPacketType())) {
-            digging = false;
+            cancelledDigging = digging = false;
+            startedDiggingBlock = null;
         }
+    }
+
+    private boolean shouldCheckPlacingWhileDigging() {
+        return !exemptPlacingWhileDigging && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_8);
     }
 
     @Override

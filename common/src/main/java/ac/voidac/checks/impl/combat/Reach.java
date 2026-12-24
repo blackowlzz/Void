@@ -136,6 +136,7 @@ public class Reach extends Check implements PacketCheck {
         boolean hasRange = false;
         float maxReach = 0f;
         float hitboxMargin = 0f;
+        Vector3dm attackRangeMovement = null;
 
         boolean clientAttackRangeExists = player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_11);
         boolean clientAndServerAgrees = clientAttackRangeExists && ATTACK_RANGE_COMPONENT_EXISTS;
@@ -169,6 +170,9 @@ public class Reach extends Check implements PacketCheck {
                     // Client logic uses Start Range
                     maxReach = player.gamemode == GameMode.CREATIVE ? startRange.getMaxCreativeRange() : startRange.getMaxRange();
                     hitboxMargin = startRange.getHitboxMargin();
+                    if (!clientAndViaVersion) {
+                        attackRangeMovement = player.clientVelocity.clone();
+                    }
                 } else {
                     // Range (Start) -> Range (Current)
                     // Client logic requires satisfying BOTH constraints
@@ -182,7 +186,7 @@ public class Reach extends Check implements PacketCheck {
 
         boolean tooManyAttacks = playerAttackQueue.size() > 10;
 
-        boolean knownInvalid = isKnownInvalid(entity, hasRange, maxReach, hitboxMargin);
+        boolean knownInvalid = attackRangeMovement == null && isKnownInvalid(entity, hasRange, maxReach, hitboxMargin);
 
         WallHit.CancellationDecision cancellation = WallHit.CancellationDecision.NOT_CHECKED;
         if (attack && !blacklisted.contains(entity.type) && (entity.isLivingEntity || entity.type == EntityTypes.END_CRYSTAL)) {
@@ -213,7 +217,7 @@ public class Reach extends Check implements PacketCheck {
         }
         if (!tooManyAttacks) {
             playerAttackQueue.put(entityId, new InteractionData(player.x, player.y, player.z,
-                    hasRange, maxReach, hitboxMargin, attack, cancellation, event.isCancelled()));
+                    hasRange, maxReach, hitboxMargin, attackRangeMovement, attack, cancellation, event.isCancelled()));
         }
     }
 
@@ -252,7 +256,7 @@ public class Reach extends Check implements PacketCheck {
             if (reachEntity == null) continue;
 
             InteractionData interactionData = attack.getValue();
-            CheckResult result = checkReach(reachEntity, interactionData.x, interactionData.y, interactionData.z, interactionData.hasAttackRange, interactionData.maxReach, interactionData.hitboxMargin, false, interactionData.attack);
+            CheckResult result = checkReach(reachEntity, interactionData.x, interactionData.y, interactionData.z, interactionData.hasAttackRange, interactionData.maxReach, interactionData.hitboxMargin, false, interactionData.attack, false, interactionData.attackRangeMovement);
             WallHit wallHit = player.checkManager.getCheck(WallHit.class);
             if (interactionData.attack && result.type() != ResultType.WALL_HIT) {
                 wallHit.clearConfirmation(attack.getIntKey());
@@ -298,10 +302,18 @@ public class Reach extends Check implements PacketCheck {
     private CheckResult checkReach(PacketEntity reachEntity, double x, double y, double z, boolean hasAttackRange,
                                    float itemMaxReach, float itemHitboxMargin, boolean isPrediction,
                                    boolean attack, boolean wallOnly) {
+        return checkReach(reachEntity, x, y, z, hasAttackRange, itemMaxReach, itemHitboxMargin, isPrediction, attack, wallOnly, null);
+    }
+
+    @NotNull
+    private CheckResult checkReach(PacketEntity reachEntity, double x, double y, double z, boolean hasAttackRange,
+                                   float itemMaxReach, float itemHitboxMargin, boolean isPrediction,
+                                   boolean attack, boolean wallOnly, Vector3dm attackRangeMovement) {
         SimpleCollisionBox targetBox = getTargetBox(reachEntity);
 
+        double movementAllowance = attackRangeMovement == null ? 0 : getAttackRangeMovementAllowance(attackRangeMovement);
         double maxReach = applyReachModifiers(targetBox, hasAttackRange, itemMaxReach, itemHitboxMargin,
-                wallOnly || !player.packetStateData.didLastLastMovementIncludePosition);
+                wallOnly || !player.packetStateData.didLastLastMovementIncludePosition) + movementAllowance;
         double minDistance = Double.MAX_VALUE;
         WallHit wallCheck = player.checkManager.getCheck(WallHit.class);
         boolean checkWalls = attack && !isPrediction && wallCheck.canCheck();
@@ -366,13 +378,25 @@ public class Reach extends Check implements PacketCheck {
                 return new CheckResult(ResultType.HITBOX, "");
             } else if (minDistance > maxReach) {
                 cancelBuffer = 1;
-                return new CheckResult(ResultType.REACH, String.format("%.5f", minDistance) + " blocks");
+                String verbose = String.format("%.5f", minDistance) + " blocks";
+                if (attackRangeMovement != null) {
+                    verbose += String.format(", extraMovement=%.5f", movementAllowance);
+                }
+                return new CheckResult(ResultType.REACH, verbose);
             } else {
                 cancelBuffer = Math.max(0, cancelBuffer - 0.25);
             }
         }
 
         return NONE;
+    }
+
+    private double getAttackRangeMovementAllowance(Vector3dm attackRangeMovement) {
+        if (attackRangeMovement.lengthSquared() == 0) {
+            return 0;
+        }
+
+        return Math.max(0, attackRangeMovement.dot(ReachUtils.getLook(player, player.yaw, player.pitch)));
     }
 
     private SimpleCollisionBox getTargetBox(PacketEntity reachEntity) {
@@ -436,7 +460,7 @@ public class Reach extends Check implements PacketCheck {
     }
 
     private record InteractionData(double x, double y, double z, boolean hasAttackRange,
-                                   float maxReach, float hitboxMargin, boolean attack,
+                                   float maxReach, float hitboxMargin, Vector3dm attackRangeMovement, boolean attack,
                                    WallHit.CancellationDecision cancellation, boolean cancelRequested) {
     }
 }

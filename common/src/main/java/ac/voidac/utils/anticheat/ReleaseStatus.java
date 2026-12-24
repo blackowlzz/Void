@@ -15,7 +15,9 @@ public record ReleaseStatus(@NotNull Kind kind, int versionsBehind, @NotNull Str
 
     public static final ReleaseStatus UNKNOWN = new ReleaseStatus(Kind.UNKNOWN, 0, "");
 
-    public static @NotNull ReleaseStatus evaluate(@NotNull String current, @NotNull List<String> releasesNewestFirst) {
+    public static @NotNull ReleaseStatus evaluate(@NotNull String current, @NotNull List<String> versionsNewestFirst) {
+        List<String> releasesNewestFirst = SemanticVersion.isPreRelease(current) ? versionsNewestFirst
+                : versionsNewestFirst.stream().filter(version -> !SemanticVersion.isPreRelease(version)).toList();
         if (releasesNewestFirst.isEmpty()) return UNKNOWN;
         String latest = releasesNewestFirst.get(0);
         int behind = 0;

@@ -41,6 +41,8 @@ public class NoSlow extends Check implements PostPredictionCheck {
                 reward();
                 flaggedLastTick = false;
             }
+        } else {
+            flaggedLastTick = false;
         }
         bestOffset = 1;
     }

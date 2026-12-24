@@ -16,6 +16,7 @@ import ac.voidac.utils.nmsutil.Collisions;
 import ac.voidac.utils.nmsutil.FluidTypeFlowing;
 import ac.voidac.utils.nmsutil.GetBoundingBox;
 import ac.voidac.utils.nmsutil.Materials;
+import com.github.retrooper.packetevents.protocol.attribute.Attributes;
 import com.github.retrooper.packetevents.protocol.item.type.ItemTypes;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.potion.PotionType;
@@ -159,7 +160,7 @@ public class PointThreeEstimator {
             isNearFluid = true;
         }
 
-        if (pointThreeBox.isIntersected(new SimpleCollisionBox(x, y, z))) {
+        if (pointThreeBox.isIntersected(new SimpleCollisionBox(x, y, z)) && !data.isNull()) {
             // https://github.com/MWHunter/Void/issues/613
             int controllingEntityId = player.inVehicle() ? player.getRidingVehicleId() : player.entityID;
 
@@ -485,8 +486,11 @@ public class PointThreeEstimator {
             // estimator disagree with staticVectorEndOfTick by 0.04 per tick under levitation.
             y += (0.05 * (levitation.getAsInt() + 1) - y) * 0.2;
         } else if (player.hasGravity) {
-            // Simulate gravity
-            y -= player.gravity;
+            double gravity = player.compensatedEntities.self.getAttributeValue(Attributes.GRAVITY);
+            if (y <= 0 && player.compensatedEntities.getSlowFallingAmplifier().isPresent()) {
+                gravity = player.getClientVersion().isOlderThan(ClientVersion.V_1_20_5) ? 0.01 : Math.min(gravity, 0.01);
+            }
+            y -= gravity;
         }
 
         // Simulate end of tick friction

@@ -25,7 +25,7 @@ public class FabricTickEndEvent extends AbstractTickEndEvent {
     private void tickAllPlayers() {
         for (VoidPlayer player : VoidAPI.INSTANCE.getPlayerDataManager().getEntries()) {
             if (player.disableVoid) continue;
-            super.onEndOfTick(player);
+            super.onEndOfTick(player, true);
         }
     }
 }

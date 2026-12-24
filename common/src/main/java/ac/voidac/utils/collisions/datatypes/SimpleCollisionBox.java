@@ -22,7 +22,6 @@ public class SimpleCollisionBox implements CollisionBox {
     public static final double COLLISION_EPSILON = 1.0E-7;
 
     public double minX, minY, minZ, maxX, maxY, maxZ;
-    private final SimpleCollisionBox[] boxes = new SimpleCollisionBox[ComplexCollisionBox.DEFAULT_MAX_COLLISION_BOX_SIZE];
     private boolean isFullBlock = false;
 
     public SimpleCollisionBox() {
@@ -255,6 +254,9 @@ public class SimpleCollisionBox implements CollisionBox {
             return isIntersected((SimpleCollisionBox) other);
         }
 
+        if (other == NoCollisionBox.INSTANCE) return false;
+
+        SimpleCollisionBox[] boxes = new SimpleCollisionBox[ComplexCollisionBox.DEFAULT_MAX_COLLISION_BOX_SIZE];
         int size = other.downCast(boxes);
 
         for (int i = 0; i < size; i++) {

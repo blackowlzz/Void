@@ -32,8 +32,9 @@ public class VoidAlerts implements BuildableCommand {
             AlertManagerImpl am = VoidAPI.INSTANCE.getAlertManager();
             boolean newState = !am.hasAlertsEnabled(p);
             am.setAlertsEnabled(p, newState, false);
-            VoidAPI.INSTANCE.getDataStoreLifecycle().playerToggleStore()
-                    .applyUserToggle(p.getUniqueId(), PlayerToggleStore.KEY_ALERTS, newState);
+            PlayerToggleStore toggles = VoidAPI.INSTANCE.getDataStoreLifecycle().playerToggleStore();
+            toggles.applyUserToggle(p.getUniqueId(), PlayerToggleStore.KEY_ALERTS, newState);
+            if (!newState) toggles.applyUserToggle(p.getUniqueId(), PlayerToggleStore.KEY_VERBOSE, false);
         } else if (sender.isConsole()) {
             VoidAPI.INSTANCE.getAlertManager().toggleConsoleAlerts();
         }
