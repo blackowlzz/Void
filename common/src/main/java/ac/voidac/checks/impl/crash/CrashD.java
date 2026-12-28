@@ -3,6 +3,7 @@ package ac.voidac.checks.impl.crash;
 import ac.voidac.checks.Check;
 import ac.voidac.checks.CheckData;
 import ac.voidac.checks.type.PacketCheck;
+import ac.voidac.checks.type.SendsHandled;
 import ac.voidac.player.VoidPlayer;
 import ac.voidac.utils.inventory.inventory.MenuType;
 import com.github.retrooper.packetevents.PacketEvents;
@@ -24,6 +25,7 @@ public class CrashD extends Check implements PacketCheck {
     }
 
     @Override
+    @SendsHandled(PacketType.Play.Server.OPEN_WINDOW)
     public void onPacketSend(final PacketSendEvent event) {
         if (event.getPacketType() == PacketType.Play.Server.OPEN_WINDOW && isSupportedVersion()) {
             WrapperPlayServerOpenWindow window = new WrapperPlayServerOpenWindow(event);

@@ -1,5 +1,6 @@
 package ac.voidac.manager;
 
+import ac.voidac.checks.Check;
 import ac.voidac.VoidAPI;
 import ac.voidac.api.AbstractCheck;
 import ac.voidac.checks.impl.aim.AimDuplicateLook;
@@ -69,8 +70,11 @@ import com.google.common.collect.ImmutableClassToInstanceMap;
 import lombok.Getter;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class CheckManager {
@@ -88,15 +92,21 @@ public class CheckManager {
     @Getter
     private final PacketEntityReplication packetEntityReplication;
 
-    private final PacketCheck[] prePredictionReceiveListeners;
-    private final PacketCheck[] receiveListeners;
-    private final PacketCheck[] sendListeners;
-    private final PostPredictionCheck[] predictionListeners;
-    private final RotationCheck[] rotationListeners;
-    private final List<PositionCheck> positionChecksValues;
-    private final List<VehicleCheck> vehicleChecksValues;
-    private final List<BlockBreakCheck> blockBreakChecksValues;
-    private final List<BlockPlaceCheck> blockPlaceChecksValues;
+    private final Set<AbstractCheck> listening = Collections.newSetFromMap(new IdentityHashMap<>());
+    private volatile Listeners listeners;
+
+    private record Listeners(
+            PacketCheck[] prePredictionReceive,
+            PacketCheck[] receive,
+            SendRoutes send,
+            PostPredictionCheck[] prediction,
+            RotationCheck[] rotation,
+            List<PositionCheck> position,
+            List<VehicleCheck> vehicle,
+            List<BlockBreakCheck> blockBreak,
+            List<BlockPlaceCheck> blockPlace
+    ) {
+    }
 
     public CheckManager(VoidPlayer player) {
         packetEntityReplication = new PacketEntityReplication(player);
@@ -293,7 +303,6 @@ public class CheckManager {
                 .put(VehicleC.class, new VehicleC(player))
                 .put(Hitboxes.class, new Hitboxes(player)) // Hitboxes is invoked by Reach
                 .put(WallHit.class, new WallHit(player))         // WallHit is invoked by Reach
-                .put(EntityPierce.class, new EntityPierce(player)) // EntityPierce is invoked by Reach
                 .build();
 
         allChecks = new ImmutableClassToInstanceMap.Builder<AbstractCheck>()
@@ -308,22 +317,57 @@ public class CheckManager {
                 .putAll(noneModules)
                 .build();
 
-        prePredictionReceiveListeners = CheckListeners.<PacketCheck>implementing("onPacketReceive", PacketReceiveEvent.class,
-                prePredictionChecks.values()).toArray(PacketCheck[]::new);
-        receiveListeners = CheckListeners.<PacketCheck>implementing("onPacketReceive", PacketReceiveEvent.class,
-                packetChecks.values(), postPredictionChecks.values(), blockPlaceChecks.values(), blockBreakChecks.values()).toArray(PacketCheck[]::new);
-        sendListeners = CheckListeners.<PacketCheck>implementing("onPacketSend", PacketSendEvent.class,
-                prePredictionChecks.values(), packetChecks.values(), postPredictionChecks.values(), blockPlaceChecks.values(), blockBreakChecks.values()).toArray(PacketCheck[]::new);
-        predictionListeners = CheckListeners.<PostPredictionCheck>implementing("onPredictionComplete", PredictionComplete.class,
-                postPredictionChecks.values(), blockPlaceChecks.values(), blockBreakChecks.values()).toArray(PostPredictionCheck[]::new);
-        rotationListeners = CheckListeners.<RotationCheck>implementing("process", RotationUpdate.class,
-                rotationChecks.values(), blockPlaceChecks.values()).toArray(RotationCheck[]::new);
-        positionChecksValues = new ArrayList<>(positionChecks.values());
-        vehicleChecksValues = new ArrayList<>(vehicleChecks.values());
-        blockBreakChecksValues = new ArrayList<>(blockBreakChecks.values());
-        blockPlaceChecksValues = new ArrayList<>(blockPlaceChecks.values());
+        startListening();
+        listeners = buildListeners();
 
         init();
+    }
+
+    public synchronized void refreshListeners() {
+        List<AbstractCheck> started = startListening();
+        if (started.isEmpty()) return;
+        for (AbstractCheck check : started) {
+            if (check instanceof Check feature) feature.startWarmUp();
+        }
+        listeners = buildListeners();
+    }
+
+    private List<AbstractCheck> startListening() {
+        List<AbstractCheck> started = new ArrayList<>();
+        for (AbstractCheck check : allChecks.values()) {
+            if (check instanceof Check feature && !feature.needsListeners()) continue;
+            if (listening.add(check)) started.add(check);
+        }
+        return started;
+    }
+
+    private <T extends AbstractCheck> List<T> listening(ClassToInstanceMap<T> checks) {
+        return checks.values().stream().filter(listening::contains).toList();
+    }
+
+    private Listeners buildListeners() {
+        List<PacketCheck> packet = listening(packetChecks);
+        List<PacketCheck> prePrediction = listening(prePredictionChecks);
+        List<PostPredictionCheck> postPrediction = listening(postPredictionChecks);
+        List<RotationCheck> rotation = listening(rotationChecks);
+        List<BlockPlaceCheck> blockPlace = listening(blockPlaceChecks);
+        List<BlockBreakCheck> blockBreak = listening(blockBreakChecks);
+
+        return new Listeners(
+                CheckListeners.<PacketCheck>implementing("onPacketReceive", PacketReceiveEvent.class,
+                        prePrediction).toArray(PacketCheck[]::new),
+                CheckListeners.<PacketCheck>implementing("onPacketReceive", PacketReceiveEvent.class,
+                        packet, postPrediction, blockPlace, blockBreak).toArray(PacketCheck[]::new),
+                new SendRoutes(CheckListeners.<PacketCheck>implementing("onPacketSend", PacketSendEvent.class,
+                        prePrediction, packet, postPrediction, blockPlace, blockBreak)),
+                CheckListeners.<PostPredictionCheck>implementing("onPredictionComplete", PredictionComplete.class,
+                        postPrediction, blockPlace, blockBreak).toArray(PostPredictionCheck[]::new),
+                CheckListeners.<RotationCheck>implementing("process", RotationUpdate.class,
+                        rotation, blockPlace).toArray(RotationCheck[]::new),
+                listening(positionChecks),
+                listening(vehicleChecks),
+                blockBreak,
+                blockPlace);
     }
 
     @SuppressWarnings("unchecked")
@@ -362,73 +406,73 @@ public class CheckManager {
     }
 
     public void onPrePredictionReceivePacket(final PacketReceiveEvent packet) {
-        for (PacketCheck check : prePredictionReceiveListeners) {
+        for (PacketCheck check : listeners.prePredictionReceive()) {
             check.onPacketReceive(packet);
         }
     }
 
     public void onPacketReceive(final PacketReceiveEvent packet) {
-        for (PacketCheck check : receiveListeners) {
+        for (PacketCheck check : listeners.receive()) {
             check.onPacketReceive(packet);
         }
     }
 
     public void onPacketSend(final PacketSendEvent packet) {
-        for (PacketCheck check : sendListeners) {
+        for (PacketCheck check : listeners.send().listenersFor(packet.getPacketType())) {
             check.onPacketSend(packet);
         }
     }
 
     public void onPositionUpdate(final PositionUpdate position) {
-        for (PositionCheck check : positionChecksValues) {
+        for (PositionCheck check : listeners.position()) {
             check.onPositionUpdate(position);
         }
     }
 
     public void onRotationUpdate(final RotationUpdate rotation) {
-        for (RotationCheck check : rotationListeners) {
+        for (RotationCheck check : listeners.rotation()) {
             check.process(rotation);
         }
     }
 
     public void onVehiclePositionUpdate(final VehiclePositionUpdate update) {
-        for (VehicleCheck check : vehicleChecksValues) {
+        for (VehicleCheck check : listeners.vehicle()) {
             check.process(update);
         }
     }
 
     public void onPredictionFinish(final PredictionComplete complete) {
-        for (PostPredictionCheck check : predictionListeners) {
+        for (PostPredictionCheck check : listeners.prediction()) {
             check.onPredictionComplete(complete);
         }
     }
 
     public void onBlockPlace(final BlockPlace place) {
-        for (BlockPlaceCheck check : blockPlaceChecksValues) {
+        for (BlockPlaceCheck check : listeners.blockPlace()) {
             check.onBlockPlace(place);
         }
     }
 
     public void onPostFlyingBlockPlace(final BlockPlace place) {
-        for (BlockPlaceCheck check : blockPlaceChecksValues) {
+        for (BlockPlaceCheck check : listeners.blockPlace()) {
             check.onPostFlyingBlockPlace(place);
         }
     }
 
     public void onBlockBreak(final BlockBreak blockBreak) {
-        for (BlockBreakCheck check : blockBreakChecksValues) {
+        for (BlockBreakCheck check : listeners.blockBreak()) {
             check.onBlockBreak(blockBreak);
         }
-        for (BlockPlaceCheck check : blockPlaceChecksValues) {
+        for (BlockPlaceCheck check : listeners.blockPlace()) {
             check.onBlockBreak(blockBreak);
         }
     }
 
     public void onPostFlyingBlockBreak(final BlockBreak blockBreak) {
-        for (BlockBreakCheck check : blockBreakChecksValues) {
+        for (BlockBreakCheck check : listeners.blockBreak()) {
             check.onPostFlyingBlockBreak(blockBreak);
         }
-        for (BlockPlaceCheck check : blockPlaceChecksValues) {
+        for (BlockPlaceCheck check : listeners.blockPlace()) {
             check.onPostFlyingBlockBreak(blockBreak);
         }
     }

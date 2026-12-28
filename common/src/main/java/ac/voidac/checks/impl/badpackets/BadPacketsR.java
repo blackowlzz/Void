@@ -9,7 +9,7 @@ import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.manager.server.ServerVersion;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 
-@CheckData(name = "BadPacketsR", stableKey = "void.badpackets.position_starvation", decay = 0.25, experimental = true)
+@CheckData(name = "BadPacketsR", stableKey = "void.badpackets.position_starvation", decay = 0.25, experimental = true, runsWhileDisabled = true)
 public class BadPacketsR extends Check implements PacketCheck {
     private int positions = 0;
     private long clock = 0;

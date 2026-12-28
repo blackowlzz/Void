@@ -35,16 +35,21 @@ public class InventoryCheck extends BlockPlaceCheck implements PacketCheck {
     }
 
     public void closeInventory() {
-        if (closeTransaction != NONE) return;
+        if (!isEnabled() || closeTransaction != NONE) return;
 
         int windowId = player.inventory.getOpenWindowID();
 
         player.user.writePacket(new WrapperPlayServerCloseWindow(windowId));
 
         closePacketsToSkip = 1;
-        PacketEvents.getAPI().getProtocolManager().receivePacket(
-                player.user.getChannel(), new WrapperPlayClientCloseWindow(windowId)
-        );
+        player.packetStateData.injectingInventoryClose = true;
+        try {
+            PacketEvents.getAPI().getProtocolManager().receivePacket(
+                    player.user.getChannel(), new WrapperPlayClientCloseWindow(windowId)
+            );
+        } finally {
+            player.packetStateData.injectingInventoryClose = false;
+        }
 
         player.sendTransaction();
 

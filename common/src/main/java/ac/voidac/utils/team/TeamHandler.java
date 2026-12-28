@@ -2,6 +2,7 @@ package ac.voidac.utils.team;
 
 import ac.voidac.checks.Check;
 import ac.voidac.checks.type.PacketCheck;
+import ac.voidac.checks.type.SendsHandled;
 import ac.voidac.player.VoidPlayer;
 import ac.voidac.utils.data.packetentity.PacketEntity;
 import com.github.retrooper.packetevents.event.PacketSendEvent;
@@ -42,6 +43,7 @@ public class TeamHandler extends Check implements PacketCheck {
     }
 
     @Override
+    @SendsHandled(PacketType.Play.Server.TEAMS)
     public void onPacketSend(PacketSendEvent event) {
         if (event.getPacketType() == PacketType.Play.Server.TEAMS) {
             WrapperPlayServerTeams teams = new WrapperPlayServerTeams(event);

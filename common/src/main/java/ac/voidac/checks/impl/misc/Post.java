@@ -4,6 +4,7 @@ import ac.voidac.checks.Check;
 import ac.voidac.checks.CheckData;
 import ac.voidac.checks.type.PacketCheck;
 import ac.voidac.checks.type.PostPredictionCheck;
+import ac.voidac.checks.type.SendsHandled;
 import ac.voidac.player.VoidPlayer;
 import ac.voidac.utils.anticheat.update.PredictionComplete;
 import ac.voidac.utils.lists.EvictingQueue;
@@ -55,6 +56,7 @@ public class Post extends Check implements PacketCheck, PostPredictionCheck {
     }
 
     @Override
+    @SendsHandled(PacketType.Play.Server.ENTITY_ANIMATION)
     public void onPacketSend(final PacketSendEvent event) {
         if (event.getPacketType() == PacketType.Play.Server.ENTITY_ANIMATION) {
             WrapperPlayServerEntityAnimation animation = new WrapperPlayServerEntityAnimation(event);

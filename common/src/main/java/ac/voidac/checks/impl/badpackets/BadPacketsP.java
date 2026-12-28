@@ -3,6 +3,7 @@ package ac.voidac.checks.impl.badpackets;
 import ac.voidac.checks.Check;
 import ac.voidac.checks.CheckData;
 import ac.voidac.checks.type.PacketCheck;
+import ac.voidac.checks.type.SendsHandled;
 import ac.voidac.player.VoidPlayer;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.event.PacketSendEvent;
@@ -24,6 +25,7 @@ public class BadPacketsP extends Check implements PacketCheck {
     }
 
     @Override
+    @SendsHandled(PacketType.Play.Server.OPEN_WINDOW)
     public void onPacketSend(final PacketSendEvent event) {
         if (event.getPacketType() == PacketType.Play.Server.OPEN_WINDOW) {
             WrapperPlayServerOpenWindow window = new WrapperPlayServerOpenWindow(event);

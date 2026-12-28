@@ -18,11 +18,7 @@ public class InventoryA extends InventoryCheck {
     public void onPacketReceive(PacketReceiveEvent event) {
         super.onPacketReceive(event);
 
-        if (event.getPacketType() == PacketType.Play.Client.INTERACT_ENTITY) {
-            WrapperPlayClientInteractEntity wrapper = new WrapperPlayClientInteractEntity(event);
-
-            if (wrapper.getAction() != InteractAction.ATTACK) return;
-
+        if (isAttack(event)) {
             if (player.inventory.hasInventoryOpen()) {
                 if (flagAndAlert()) {
                     if (shouldModifyPackets()) {
@@ -35,5 +31,11 @@ public class InventoryA extends InventoryCheck {
                 reward();
             }
         }
+    }
+
+    private static boolean isAttack(PacketReceiveEvent event) {
+        return event.getPacketType() == PacketType.Play.Client.ATTACK
+                || event.getPacketType() == PacketType.Play.Client.INTERACT_ENTITY
+                && new WrapperPlayClientInteractEntity(event).getAction() == InteractAction.ATTACK;
     }
 }

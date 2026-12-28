@@ -277,7 +277,7 @@ public class VoidPlayer implements VoidUser {
     private int maxTransactionTime = 60;
     private int maxFrozenClientTime = 300;
     @Getter private boolean ignoreDuplicatePacketRotation = false;
-    @Getter @Setter private boolean experimentalChecks = false;
+    @Getter private boolean experimentalChecks = false;
     @Getter private boolean cancelDuplicatePacket = true;
     @Getter @Setter private boolean exemptElytra = false;
     @Getter @Setter private boolean forceStuckSpeed = true;
@@ -1073,7 +1073,14 @@ public class VoidPlayer implements VoidUser {
         for (AbstractCheck value : checkManager.allChecks.values()) value.reload();
         // reload punishment manager
         punishmentManager.reload(config);
+        checkManager.refreshListeners();
         movementCheckRunner.reload(config);
+    }
+
+    public void setExperimentalChecks(boolean experimentalChecks) {
+        if (this.experimentalChecks == experimentalChecks) return;
+        this.experimentalChecks = experimentalChecks;
+        checkManager.refreshListeners();
     }
 
     @Override

@@ -3,6 +3,7 @@ package ac.voidac.events.packets;
 import ac.voidac.VoidAPI;
 import ac.voidac.checks.Check;
 import ac.voidac.checks.type.PacketCheck;
+import ac.voidac.checks.type.SendsHandled;
 import ac.voidac.player.VoidPlayer;
 import com.github.retrooper.packetevents.event.PacketSendEvent;
 import com.github.retrooper.packetevents.manager.server.ServerVersion;
@@ -17,6 +18,7 @@ public class PacketChangeGameState extends Check implements PacketCheck {
     }
 
     @Override
+    @SendsHandled(PacketType.Play.Server.CHANGE_GAME_STATE)
     public void onPacketSend(final PacketSendEvent event) {
         if (event.getPacketType() == PacketType.Play.Server.CHANGE_GAME_STATE) {
             WrapperPlayServerChangeGameState packet = new WrapperPlayServerChangeGameState(event);

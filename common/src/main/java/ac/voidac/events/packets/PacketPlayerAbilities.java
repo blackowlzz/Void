@@ -3,6 +3,7 @@ package ac.voidac.events.packets;
 import ac.voidac.api.config.ConfigManager;
 import ac.voidac.checks.Check;
 import ac.voidac.checks.type.PacketCheck;
+import ac.voidac.checks.type.SendsHandled;
 import ac.voidac.player.VoidPlayer;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.event.PacketSendEvent;
@@ -31,6 +32,7 @@ public class PacketPlayerAbilities extends Check implements PacketCheck {
     }
 
     @Override
+    @SendsHandled(PacketType.Play.Server.PLAYER_ABILITIES)
     public void onPacketSend(PacketSendEvent event) {
         if (event.getPacketType() == PacketType.Play.Server.PLAYER_ABILITIES) {
             WrapperPlayServerPlayerAbilities abilities = new WrapperPlayServerPlayerAbilities(event);

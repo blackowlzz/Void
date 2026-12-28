@@ -73,8 +73,10 @@ public class BridgeClient implements StartableInitable, StoppableInitable {
     }
 
     public void reload(@NotNull ConfigManager config) {
-        generation++;
-        disconnect();
+        synchronized (this) {
+            generation++;
+            disconnect();
+        }
 
         this.enabled = config.getBooleanElse("bridge.enabled", false);
         this.serverName = config.getStringElse("bridge.server-name", "unknown");
@@ -174,7 +176,7 @@ public class BridgeClient implements StartableInitable, StoppableInitable {
                 connection.connect(new InetSocketAddress(proxyHost, proxyPort), CONNECT_TIMEOUT_MS);
                 connection.setTcpNoDelay(true);
                 SocketTuning.keepAlive(connection);
-                this.socket = connection;
+                if (!adopt(connection, forGeneration)) return;
 
                 sayHello(connection);
                 if (readUntilClosed(connection, forGeneration)) {
@@ -193,10 +195,7 @@ public class BridgeClient implements StartableInitable, StoppableInitable {
                     alreadyComplained = true;
                 }
             } finally {
-                if (this.socket == connection) {
-                    this.linked = false;
-                    this.socket = null;
-                }
+                release(connection);
                 closeQuietly(connection);
             }
 
@@ -236,14 +235,32 @@ public class BridgeClient implements StartableInitable, StoppableInitable {
             answered = true;
             LogUtil.info("Bridge connected to the proxy at " + proxyHost + ":" + proxyPort
                     + " as '" + serverName + "'.");
-            linked = true;
+            if (!confirm(connection)) return answered;
             handleIncoming(raw);
             outbox.flush();
         }
         return answered;
     }
 
-    private void disconnect() {
+    synchronized boolean adopt(@NotNull Socket connection, int forGeneration) {
+        if (shuttingDown || forGeneration != generation) return false;
+        this.socket = connection;
+        return true;
+    }
+
+    synchronized boolean confirm(@NotNull Socket connection) {
+        if (this.socket != connection) return false;
+        this.linked = true;
+        return true;
+    }
+
+    synchronized void release(@NotNull Socket connection) {
+        if (this.socket != connection) return;
+        this.linked = false;
+        this.socket = null;
+    }
+
+    private synchronized void disconnect() {
         this.linked = false;
         Socket active = socket;
         if (active != null) closeQuietly(active);

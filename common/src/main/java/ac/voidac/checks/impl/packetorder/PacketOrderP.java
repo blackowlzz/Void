@@ -3,6 +3,7 @@ package ac.voidac.checks.impl.packetorder;
 import ac.voidac.checks.Check;
 import ac.voidac.checks.CheckData;
 import ac.voidac.checks.type.PacketCheck;
+import ac.voidac.checks.type.SendsHandled;
 import ac.voidac.player.VoidPlayer;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.event.PacketSendEvent;
@@ -32,6 +33,8 @@ public class PacketOrderP extends Check implements PacketCheck {
         }
     }
 
+    @Override
+    @SendsHandled(PacketType.Play.Server.CHUNK_BATCH_END)
     public void onPacketSend(PacketSendEvent event) {
         if (event.getPacketType() == PacketType.Play.Server.CHUNK_BATCH_END) {
             boolean sendingBundlePacket = player.packetStateData.sendingBundlePacket;

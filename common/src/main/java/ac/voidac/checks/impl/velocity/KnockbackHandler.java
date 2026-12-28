@@ -4,6 +4,7 @@ import ac.voidac.api.config.ConfigManager;
 import ac.voidac.checks.Check;
 import ac.voidac.checks.CheckData;
 import ac.voidac.checks.type.PostPredictionCheck;
+import ac.voidac.checks.type.SendsHandled;
 import ac.voidac.player.VoidPlayer;
 import ac.voidac.utils.anticheat.update.PredictionComplete;
 import ac.voidac.utils.data.Pair;
@@ -40,6 +41,7 @@ public class KnockbackHandler extends Check implements PostPredictionCheck {
     }
 
     @Override
+    @SendsHandled(PacketType.Play.Server.ENTITY_VELOCITY)
     public void onPacketSend(final PacketSendEvent event) {
         if (event.getPacketType() == PacketType.Play.Server.ENTITY_VELOCITY) {
             WrapperPlayServerEntityVelocity velocity = new WrapperPlayServerEntityVelocity(event);

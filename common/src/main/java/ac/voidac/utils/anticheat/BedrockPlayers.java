@@ -9,4 +9,8 @@ public final class BedrockPlayers {
     public static boolean isFloodgate(UUID uuid) {
         return uuid != null && uuid.getMostSignificantBits() == 0L;
     }
+
+    public static boolean hasGeyserPrefix(UUID uuid) {
+        return uuid.getMostSignificantBits() == 0L && uuid.getLeastSignificantBits() >>> 48 == 0x0009L;
+    }
 }

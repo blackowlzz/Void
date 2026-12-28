@@ -2,6 +2,7 @@ package ac.voidac.utils.latency;
 
 import ac.voidac.checks.Check;
 import ac.voidac.checks.type.PacketCheck;
+import ac.voidac.checks.type.SendsHandled;
 import ac.voidac.player.VoidPlayer;
 import ac.voidac.utils.anticheat.update.BlockPlace;
 import ac.voidac.utils.inventory.EquipmentType;
@@ -344,6 +345,14 @@ public class CompensatedInventory extends Check implements PacketCheck {
     }
 
     @Override
+    @SendsHandled({
+            PacketType.Play.Server.OPEN_WINDOW,
+            PacketType.Play.Server.OPEN_HORSE_WINDOW,
+            PacketType.Play.Server.CLOSE_WINDOW,
+            PacketType.Play.Server.WINDOW_ITEMS,
+            PacketType.Play.Server.SET_PLAYER_INVENTORY,
+            PacketType.Play.Server.SET_SLOT
+    })
     public void onPacketSend(final PacketSendEvent event) {
         // Not 1:1 MCP, based on Wiki.VG to be simpler as we need less logic...
         // For example, we don't need permanent storage, only storing data until the client closes the window

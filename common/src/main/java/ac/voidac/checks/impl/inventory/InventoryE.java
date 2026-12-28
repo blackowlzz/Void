@@ -2,6 +2,7 @@ package ac.voidac.checks.impl.inventory;
 
 import ac.voidac.checks.CheckData;
 import ac.voidac.checks.type.InventoryCheck;
+import ac.voidac.checks.type.SendsHandled;
 import ac.voidac.player.VoidPlayer;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.event.PacketSendEvent;
@@ -37,6 +38,7 @@ public class InventoryE extends InventoryCheck {
     }
 
     @Override
+    @SendsHandled(PacketType.Play.Server.HELD_ITEM_CHANGE)
     public void onPacketSend(PacketSendEvent event) {
         if (event.getPacketType() == PacketType.Play.Server.HELD_ITEM_CHANGE) {
             this.lastTransaction = player.lastTransactionSent.get();

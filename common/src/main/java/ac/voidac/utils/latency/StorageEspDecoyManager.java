@@ -2,77 +2,70 @@ package ac.voidac.utils.latency;
 
 import ac.voidac.VoidAPI;
 import ac.voidac.api.config.ConfigManager;
-import ac.voidac.utils.collisions.CollisionData;
-import ac.voidac.utils.collisions.datatypes.CollisionBox;
 import ac.voidac.platform.api.player.PlatformPlayer;
 import ac.voidac.player.VoidPlayer;
-import ac.voidac.utils.nmsutil.Materials;
+import ac.voidac.utils.collisions.CollisionData;
+import ac.voidac.utils.collisions.datatypes.CollisionBox;
 import ac.voidac.utils.math.VoidMath;
+import ac.voidac.utils.nmsutil.Materials;
+import com.github.retrooper.packetevents.protocol.world.states.WrappedBlockState;
 import com.github.retrooper.packetevents.protocol.world.states.type.StateType;
 import com.github.retrooper.packetevents.protocol.world.states.type.StateTypes;
-import com.github.retrooper.packetevents.protocol.world.states.WrappedBlockState;
-import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.util.Vector3i;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerBlockChange;
-import it.unimi.dsi.fastutil.objects.ObjectArrayList;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 
-import java.util.HashSet;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 public final class StorageEspDecoyManager {
     private static final String PERMISSION = "void.storageesp";
     private static final int MAX_OCCLUDING_COUNT = 2;
     private static final int ALWAYS_SHOW_RADIUS = 8;
     private static final int RAYCAST_RADIUS = 80;
+    private static final int CHUNK_RADIUS = RAYCAST_RADIUS + 12;
     private static final int VISIBLE_RECHECK_INTERVAL_TICKS = 5;
+    private static final int ATTEMPTS_PER_DECOY = 8;
 
     private final VoidPlayer player;
     private final long sessionSeed;
-    private volatile StateType[] decoyStates;
-    private final ConcurrentHashMap<Long, List<DecoyPlacement>> decoyCache = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<Long, List<DecoyPlacement>> activeDecoyCache = new ConcurrentHashMap<>();
-    private final Object stateLock = new Object();
+    private final Long2ObjectOpenHashMap<List<DecoyPlacement>> placements = new Long2ObjectOpenHashMap<>();
+    private final Long2ObjectOpenHashMap<List<DecoyPlacement>> shown = new Long2ObjectOpenHashMap<>();
 
     private volatile boolean active;
     private volatile boolean configEnabled;
-    private volatile boolean permissionEnabled;
-    private volatile boolean includeClientSideBlocks;
-    private volatile int decoysPerChunk = 1;
-    private volatile int lastVisibilityTick = Integer.MIN_VALUE;
+    private volatile boolean bypassPermission;
+    private StateType[] decoyStates = new StateType[0];
+    private int decoysPerChunk;
+    private int pendingRespawns;
+    private int lastVisibilityTick = Integer.MIN_VALUE;
 
     public StorageEspDecoyManager(VoidPlayer player) {
         this.player = player;
         this.sessionSeed = mixSeed(player.uuid.getMostSignificantBits(), player.uuid.getLeastSignificantBits(), player.joinTime);
-        this.decoyStates = new StateType[0];
     }
 
     public void reload(ConfigManager config) {
-        boolean wasActive = isActive();
+        boolean enabled = config.getBooleanElse("storage-esp-decoys.enabled", false);
+        if (!enabled && !configEnabled) return;
 
-        if (wasActive) {
-            restoreAllDecoys();
-        }
-
-        synchronized (stateLock) {
-            configEnabled           = config.getBooleanElse("storage-esp-decoys.enabled", false);
-            includeClientSideBlocks = config.getBooleanElse("storage-esp-decoys.include-client-side-blocks", false);
-            decoysPerChunk          = config.getIntElse("storage-esp-decoys.decoys-per-chunk", 1);
-            decoyStates             = configEnabled ? loadDecoyStates(includeClientSideBlocks) : new StateType[0];
-            decoyCache.clear();
-            activeDecoyCache.clear();
-            lastVisibilityTick = Integer.MIN_VALUE;
-            active = false;
-        }
-
-        refreshActiveState();
+        boolean includeClientSideBlocks = config.getBooleanElse("storage-esp-decoys.include-client-side-blocks", false);
+        int count = config.getIntElse("storage-esp-decoys.decoys-per-chunk", 1);
+        player.runSafely(() -> {
+            restoreShown();
+            placements.clear();
+            configEnabled = enabled;
+            decoysPerChunk = count;
+            decoyStates = enabled ? loadDecoyStates(includeClientSideBlocks) : new StateType[0];
+            updateActive();
+        });
     }
 
     public void syncFromPlatformPlayer(PlatformPlayer platformPlayer) {
-        permissionEnabled = platformPlayer != null && platformPlayer.hasPermission(PERMISSION);
-        refreshActiveState();
+        bypassPermission = platformPlayer != null && platformPlayer.hasPermission(PERMISSION);
+        if (configEnabled) player.runSafely(this::updateActive);
     }
 
     public void syncFromCurrentPermissions() {
@@ -80,56 +73,29 @@ public final class StorageEspDecoyManager {
     }
 
     public void tickVisibility() {
-        if (!isActive() || !hasDecoys()) {
-            return;
-        }
+        if (!active || pendingRespawns > 0) return;
 
         int currentTick = VoidAPI.INSTANCE.getTickManager().currentTick;
         if (lastVisibilityTick != Integer.MIN_VALUE && currentTick - lastVisibilityTick < VISIBLE_RECHECK_INTERVAL_TICKS) {
             return;
         }
-
-        lastVisibilityTick = currentTick;
         refreshVisibleDecoys();
     }
 
     public void forceVisibilityRefresh() {
-        if (!isActive() || !hasDecoys()) {
-            return;
-        }
-
-        lastVisibilityTick = VoidAPI.INSTANCE.getTickManager().currentTick;
-        refreshVisibleDecoys();
-    }
-
-    public void clearVisibilityCache() {
-        activeDecoyCache.clear();
-        lastVisibilityTick = Integer.MIN_VALUE;
-    }
-
-    public List<Vector3i> getDecoyPositionsForChunk(int chunkX, int chunkZ) {
-        if (!isActive() || !hasDecoys()) {
-            return List.of();
-        }
-
-        tickVisibility();
-
-        List<DecoyPlacement> visible = getVisibleDecoysForChunk(chunkX, chunkZ);
-        List<Vector3i> positions = new ObjectArrayList<>(visible.size());
-        for (DecoyPlacement placement : visible) {
-            positions.add(placement.position());
-        }
-        return List.copyOf(positions);
+        if (active && pendingRespawns == 0) refreshVisibleDecoys();
     }
 
     public int getDecoyBlockId(int x, int y, int z) {
-        if (!isActive() || !hasDecoys()) {
-            return -1;
-        }
+        if (!active || pendingRespawns > 0) return -1;
 
-        tickVisibility();
-        DecoyPlacement placement = findVisiblePlacement(x, y, z);
-        return placement == null ? -1 : placement.blockId();
+        List<DecoyPlacement> decoys = shown.get(CompensatedWorld.chunkPositionToLong(x >> 4, z >> 4));
+        if (decoys == null) return -1;
+        for (DecoyPlacement decoy : decoys) {
+            Vector3i position = decoy.position();
+            if (position.getX() == x && position.getY() == y && position.getZ() == z) return decoy.blockId();
+        }
+        return -1;
     }
 
     public boolean isActive() {
@@ -140,216 +106,134 @@ public final class StorageEspDecoyManager {
         return getDecoyBlockId(x, y, z) != -1;
     }
 
-    public void applyChunkDecoys(int chunkX, int chunkZ) {
-        if (!isActive()) return;
-
-        player.runSafely(() -> {
-            if (!isActive()) return;
-            for (DecoyPlacement placement : getVisibleDecoysForChunk(chunkX, chunkZ)) {
-                sendPlacement(placement.position(), placement.blockId());
-            }
-        });
+    public void onChunkSent(int chunkX, int chunkZ) {
+        forgetChunk(chunkX, chunkZ);
     }
 
-    public void restoreChunkDecoys(int chunkX, int chunkZ) {
-        if (isActive()) return;
-
-        player.runSafely(() -> {
-            if (isActive()) return;
-            for (DecoyPlacement placement : getDecoysForChunk(chunkX, chunkZ)) {
-                int realBlockId = player.compensatedWorld.getBlock(placement.position()).getGlobalId();
-                sendPlacement(placement.position(), realBlockId);
-            }
-        });
+    public void onChunkUnload(int chunkX, int chunkZ) {
+        forgetChunk(chunkX, chunkZ);
     }
 
-    public void reapplyBlock(int x, int y, int z) {
-        if (!isActive()) return;
-
-        player.runSafely(() -> {
-            if (!isActive()) return;
-            sendDecoyIfPresent(x, y, z);
-        });
+    public void onRespawnSent() {
+        pendingRespawns++;
     }
 
-    public void reapplyBlocks(List<Vector3i> positions) {
-        if (!isActive() || positions.isEmpty()) return;
-
-        player.runSafely(() -> {
-            if (!isActive()) return;
-            for (Vector3i position : positions) {
-                sendDecoyIfPresent(position.getX(), position.getY(), position.getZ());
-            }
-        });
-    }
-
-    public void shutdown() {
-        synchronized (stateLock) {
-            active = false;
-            configEnabled = false;
-            permissionEnabled = false;
-        }
-        activeDecoyCache.clear();
+    public void onRespawnReceived(boolean worldChanged) {
+        pendingRespawns--;
+        if (!worldChanged) return;
+        placements.clear();
+        shown.clear();
         lastVisibilityTick = Integer.MIN_VALUE;
     }
 
     public void restoreAllDecoys() {
-        player.runSafely(() -> {
-            for (long chunkKey : player.compensatedWorld.chunks.keySet()) {
-                int chunkX = (int) (chunkKey >> 32);
-                int chunkZ = (int) chunkKey;
-                for (DecoyPlacement placement : getDecoysForChunk(chunkX, chunkZ)) {
-                    int realBlockId = player.compensatedWorld.getBlock(placement.position()).getGlobalId();
-                    sendPlacement(placement.position(), realBlockId);
-                }
-            }
-        });
+        if (configEnabled) player.runSafely(this::restoreShown);
     }
 
-    private void refreshActiveState() {
-        boolean desired = isDesiredActive();
-        boolean wasActive;
-        synchronized (stateLock) {
-            wasActive = active;
-            if (wasActive == desired) {
-                return;
-            }
-            active = desired;
-        }
+    public void shutdown() {
+        configEnabled = false;
+        active = false;
+    }
 
-        if (desired) {
-            tickVisibility();
-        } else if (wasActive) {
-            player.runSafely(() -> {
-                if (isActive()) return;
-                for (long chunkKey : player.compensatedWorld.chunks.keySet()) {
-                    restoreChunkDecoys((int) (chunkKey >> 32), (int) chunkKey);
-                }
-            });
+    private void updateActive() {
+        boolean desired = configEnabled && !bypassPermission && decoysPerChunk > 0;
+        if (active == desired) return;
+
+        active = desired;
+        lastVisibilityTick = Integer.MIN_VALUE;
+        if (!desired) {
+            restoreShown();
+            placements.clear();
         }
     }
 
-    private boolean isDesiredActive() {
-        return configEnabled && !permissionEnabled;
-    }
-
-    private boolean hasDecoys() {
-        return decoysPerChunk > 0 && decoyStates.length > 0;
-    }
-
-    public void onChunkUnload(int chunkX, int chunkZ) {
+    private void forgetChunk(int chunkX, int chunkZ) {
+        if (!active) return;
         long chunkKey = CompensatedWorld.chunkPositionToLong(chunkX, chunkZ);
-        activeDecoyCache.remove(chunkKey);
+        placements.remove(chunkKey);
+        shown.remove(chunkKey);
     }
 
-    private List<DecoyPlacement> getDecoysForChunk(int chunkX, int chunkZ) {
-        if (!hasDecoys()) {
-            return List.of();
+    private void restoreShown() {
+        if (shown.isEmpty()) return;
+        for (List<DecoyPlacement> decoys : shown.values()) {
+            for (DecoyPlacement decoy : decoys) writeBlock(decoy.position(), realBlockId(decoy.position()));
         }
-
-        long chunkKey = CompensatedWorld.chunkPositionToLong(chunkX, chunkZ);
-        return decoyCache.computeIfAbsent(chunkKey, ignored -> buildDecoys(chunkX, chunkZ));
-    }
-
-    private List<DecoyPlacement> getVisibleDecoysForChunk(int chunkX, int chunkZ) {
-        if (!hasDecoys()) {
-            return List.of();
-        }
-
-        long chunkKey = CompensatedWorld.chunkPositionToLong(chunkX, chunkZ);
-        List<DecoyPlacement> visible = activeDecoyCache.get(chunkKey);
-        if (visible != null) {
-            return visible;
-        }
-
-        visible = computeVisibleDecoysForChunk(chunkX, chunkZ);
-        if (visible.isEmpty()) {
-            activeDecoyCache.remove(chunkKey);
-        } else {
-            activeDecoyCache.put(chunkKey, visible);
-        }
-
-        return visible;
+        shown.clear();
+        player.user.flushPackets();
     }
 
     private void refreshVisibleDecoys() {
-        long[] loadedChunks = player.compensatedWorld.chunks.keySet().toLongArray();
-        activeDecoyCache.keySet().removeIf(chunkKey -> !player.compensatedWorld.chunks.containsKey((long) chunkKey));
+        lastVisibilityTick = VoidAPI.INSTANCE.getTickManager().currentTick;
+        placements.keySet().removeIf(chunkKey -> !player.compensatedWorld.chunks.containsKey(chunkKey));
+        shown.keySet().removeIf(chunkKey -> !player.compensatedWorld.chunks.containsKey(chunkKey));
 
-        for (long chunkKey : loadedChunks) {
-            int chunkX = (int) (chunkKey >> 32);
-            int chunkZ = (int) chunkKey;
-
-            List<DecoyPlacement> allDecoys = getDecoysForChunk(chunkX, chunkZ);
-            if (allDecoys.isEmpty()) {
-                activeDecoyCache.remove(chunkKey);
-                continue;
-            }
-
-            List<DecoyPlacement> previousVisible = activeDecoyCache.get(chunkKey);
-            List<DecoyPlacement> nextVisible = computeVisibleDecoysForChunk(chunkX, chunkZ);
-
-            for (DecoyPlacement placement : allDecoys) {
-                boolean shouldShow = nextVisible.contains(placement);
-                boolean wasVisible = previousVisible != null && previousVisible.contains(placement);
-                if (shouldShow != wasVisible) {
-                    int blockId = shouldShow ? placement.blockId() : player.compensatedWorld.getBlock(placement.position()).getGlobalId();
-                    sendPlacement(placement.position(), blockId);
-                }
-            }
-
-            if (nextVisible.isEmpty()) {
-                activeDecoyCache.remove(chunkKey);
-            } else {
-                activeDecoyCache.put(chunkKey, List.copyOf(nextVisible));
-            }
+        boolean changed = false;
+        for (long chunkKey : player.compensatedWorld.chunks.keySet()) {
+            changed |= refreshChunk(chunkKey, (int) (chunkKey >> 32), (int) chunkKey);
         }
+        if (changed) player.user.flushPackets();
+    }
+
+    private boolean refreshChunk(long chunkKey, int chunkX, int chunkZ) {
+        List<DecoyPlacement> previous = shown.getOrDefault(chunkKey, List.of());
+        if (previous.isEmpty() && !isChunkInRange(chunkX, chunkZ)) return false;
+
+        List<DecoyPlacement> candidates = placements.get(chunkKey);
+        if (candidates == null) {
+            candidates = buildDecoys(chunkX, chunkZ);
+            placements.put(chunkKey, candidates);
+        }
+
+        List<DecoyPlacement> next = new ArrayList<>(candidates.size());
+        for (DecoyPlacement decoy : candidates) {
+            if (shouldShowDecoy(decoy.position())) next.add(decoy);
+        }
+        if (next.equals(previous)) return false;
+
+        for (DecoyPlacement decoy : previous) {
+            if (!next.contains(decoy)) writeBlock(decoy.position(), realBlockId(decoy.position()));
+        }
+        for (DecoyPlacement decoy : next) {
+            if (!previous.contains(decoy)) writeBlock(decoy.position(), decoy.blockId());
+        }
+
+        if (next.isEmpty()) {
+            shown.remove(chunkKey);
+        } else {
+            shown.put(chunkKey, next);
+        }
+        return true;
+    }
+
+    private boolean isChunkInRange(int chunkX, int chunkZ) {
+        double deltaX = (chunkX << 4) + 8 - player.x;
+        double deltaZ = (chunkZ << 4) + 8 - player.z;
+        return deltaX * deltaX + deltaZ * deltaZ <= CHUNK_RADIUS * CHUNK_RADIUS;
     }
 
     private boolean shouldShowDecoy(Vector3i position) {
-        int px = position.getX();
-        int py = position.getY();
-        int pz = position.getZ();
+        int x = position.getX();
+        int y = position.getY();
+        int z = position.getZ();
 
         double eyeX = player.x;
         double eyeY = player.y + player.getEyeHeight();
         double eyeZ = player.z;
-
-        double targetX = px + 0.5D;
-        double targetY = py + 0.5D;
-        double targetZ = pz + 0.5D;
+        double targetX = x + 0.5D;
+        double targetY = y + 0.5D;
+        double targetZ = z + 0.5D;
 
         double distanceSquared = VoidMath.square(targetX - eyeX) + VoidMath.square(targetY - eyeY) + VoidMath.square(targetZ - eyeZ);
-
-        if (distanceSquared <= VoidMath.square(ALWAYS_SHOW_RADIUS)) {
-            return false;
-        }
-
-        if (distanceSquared > VoidMath.square(RAYCAST_RADIUS)) {
-            return false;
-        }
-
-        if (!isSolidAndOpaque(px, py, pz) || !isSurroundedBySolidOpaqueBlocks(px, py, pz)) {
-            return false;
-        }
-
-        return countOccludingBlocks(eyeX, eyeY, eyeZ, targetX, targetY, targetZ, position) > MAX_OCCLUDING_COUNT;
+        return distanceSquared > VoidMath.square(ALWAYS_SHOW_RADIUS)
+                && distanceSquared <= VoidMath.square(RAYCAST_RADIUS)
+                && !player.antiEspManager.shouldMaskBlock(x, y, z)
+                && isBuried(x, y, z)
+                && countOccludingBlocks(eyeX, eyeY, eyeZ, targetX, targetY, targetZ, position) > MAX_OCCLUDING_COUNT;
     }
 
-    private List<DecoyPlacement> computeVisibleDecoysForChunk(int chunkX, int chunkZ) {
-        List<DecoyPlacement> allDecoys = getDecoysForChunk(chunkX, chunkZ);
-        if (allDecoys.isEmpty()) {
-            return List.of();
-        }
-
-        List<DecoyPlacement> visible = new ObjectArrayList<>(allDecoys.size());
-        for (DecoyPlacement placement : allDecoys) {
-            if (shouldShowDecoy(placement.position())) {
-                visible.add(placement);
-            }
-        }
-
-        return List.copyOf(visible);
+    private boolean isBuried(int x, int y, int z) {
+        return isSolidAndOpaque(x, y, z) && isSurroundedBySolidOpaqueBlocks(x, y, z);
     }
 
     private int countOccludingBlocks(double startX, double startY, double startZ, double endX, double endY, double endZ, Vector3i targetPosition) {
@@ -443,75 +327,37 @@ public final class StorageEspDecoyManager {
             && isSolidAndOpaque(x, y, z - 1);
     }
 
-    private DecoyPlacement findVisiblePlacement(int x, int y, int z) {
-        for (DecoyPlacement placement : getVisibleDecoysForChunk(x >> 4, z >> 4)) {
-            Vector3i position = placement.position();
-            if (position.getX() == x && position.getY() == y && position.getZ() == z) {
-                return placement;
-            }
-        }
-        return null;
-    }
-
     private List<DecoyPlacement> buildDecoys(int chunkX, int chunkZ) {
-        if (!hasDecoys()) {
-            return List.of();
-        }
-
-        int count = decoysPerChunk;
         Random random = new Random(mixSeed(sessionSeed, chunkX, chunkZ));
-        int minY = player.compensatedWorld.getMinHeight();
-        int maxY = player.compensatedWorld.getMaxHeight() - 1;
-        int lowerY = minY + 4;
-        int upperY = Math.max(lowerY + 1, maxY - 4);
-        int ySpan = upperY - lowerY + 1;
+        int lowerY = player.compensatedWorld.getMinHeight() + 4;
+        int upperY = Math.max(lowerY + 1, player.compensatedWorld.getMaxHeight() - 5);
+        int bandHeight = Math.max(1, (upperY - lowerY + 1) / decoysPerChunk);
+        List<DecoyPlacement> built = new ArrayList<>();
 
-        int bandHeight = Math.max(1, ySpan / count);
-
-        Set<Long> usedPositions = new HashSet<>();
-        List<DecoyPlacement> placements = new ObjectArrayList<>(count);
-
-        for (int band = 0; band < count; band++) {
-            int bandLower = lowerY + band * bandHeight;
-            int bandUpper = (band == count - 1) ? upperY : Math.min(upperY, bandLower + bandHeight - 1);
-            int localSpan = Math.max(1, bandUpper - bandLower + 1);
-
-            for (int attempt = 0; attempt < 8; attempt++) {
+        for (int band = 0, bandY = lowerY; band < decoysPerChunk && bandY + bandHeight - 1 <= upperY; band++, bandY += bandHeight) {
+            for (int attempt = 0; attempt < ATTEMPTS_PER_DECOY; attempt++) {
                 int x = (chunkX << 4) + random.nextInt(16);
-                int y = bandLower + random.nextInt(localSpan);
+                int y = bandY + random.nextInt(bandHeight);
                 int z = (chunkZ << 4) + random.nextInt(16);
-                Vector3i position = new Vector3i(x, y, z);
-
-                if (!usedPositions.add(position.getSerializedPosition())) {
-                    continue;
-                }
-
-                if (!isSolidAndOpaque(x, y, z) || !isSurroundedBySolidOpaqueBlocks(x, y, z)) {
-                    continue;
-                }
+                if (!isBuried(x, y, z)) continue;
 
                 StateType type = decoyStates[random.nextInt(decoyStates.length)];
-                int blockId = type.createBlockState(CompensatedWorld.blockVersion).getGlobalId();
-                placements.add(new DecoyPlacement(position, blockId));
+                built.add(new DecoyPlacement(new Vector3i(x, y, z), type.createBlockState(CompensatedWorld.blockVersion).getGlobalId()));
                 break;
             }
         }
-
-        return List.copyOf(placements);
+        return built;
     }
 
-    private void sendDecoyIfPresent(int x, int y, int z) {
-        DecoyPlacement placement = findVisiblePlacement(x, y, z);
-        if (placement != null) {
-            sendPlacement(placement.position(), placement.blockId());
+    private int realBlockId(Vector3i position) {
+        if (player.antiEspManager.shouldMaskBlock(position.getX(), position.getY(), position.getZ())) {
+            return player.antiEspManager.getReplacementBlockId();
         }
+        return player.compensatedWorld.getBlock(position).getGlobalId();
     }
 
-    private void sendPlacement(Vector3i position, int blockId) {
-        try {
-            PacketEvents.getAPI().getProtocolManager().sendPacketSilently(player.user.getChannel(), new WrapperPlayServerBlockChange(position, blockId));
-        } catch (Exception ignored) {
-        }
+    private void writeBlock(Vector3i position, int blockId) {
+        player.user.writePacketSilently(new WrapperPlayServerBlockChange(position, blockId));
     }
 
     private StateType[] loadDecoyStates(boolean includeClientSideBlocks) {

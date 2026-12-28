@@ -156,6 +156,7 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
                 player.compensatedEntities.serverPositionsMap.clear();
                 player.antiEspManager.clearWorldState();
             }
+            player.storageEspDecoyManager.onRespawnSent();
 
             player.addRealTimeTaskNow(player.cameraEntity::reset);
 
@@ -203,6 +204,8 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
                     player.checkManager.getPacketCheck(BadPacketsF.class).exemptNext = true;
                 }
 
+                player.storageEspDecoyManager.onRespawnReceived(isWorldChange(player, respawn));
+
                 // EVERYTHING gets reset on a cross dimensional teleport, clear chunks and entities!
                 if (isWorldChange(player, respawn)) {
                     player.compensatedEntities.entityMap.clear();
@@ -211,7 +214,6 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
                     player.compensatedWorld.chunks.clear();
                     player.compensatedWorld.clearPredictions();
                     player.compensatedGeysers.clear();
-                    player.storageEspDecoyManager.clearVisibilityCache();
                     player.compensatedWorld.isRaining = false;
                     player.checkManager.getBlockPlaceCheck(BadPacketsH.class).onWorldChange();
                 }

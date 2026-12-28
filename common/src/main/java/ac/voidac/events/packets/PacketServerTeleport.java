@@ -117,6 +117,12 @@ public class PacketServerTeleport extends PacketListenerAbstract {
                 pos = player.getSetbackTeleportUtil().lastKnownGoodPosition.getPos();
             }
 
+            double antiEspX = pos.getX() + (teleport.isRelativeFlag(RelativeFlag.X) ? player.x : 0);
+            double antiEspY = pos.getY() + (teleport.isRelativeFlag(RelativeFlag.Y) ? player.y : 0);
+            double antiEspZ = pos.getZ() + (teleport.isRelativeFlag(RelativeFlag.Z) ? player.z : 0);
+            player.antiEspManager.tick(antiEspX, antiEspY, antiEspZ);
+            player.storageEspDecoyManager.forceVisibilityRefresh();
+
             player.sendTransaction();
             final int lastTransactionSent = player.lastTransactionSent.get();
             event.getTasksAfterSend().add(player::sendTransaction);
@@ -132,11 +138,6 @@ public class PacketServerTeleport extends PacketListenerAbstract {
 
             Location target = new Location(null, pos.getX(), pos.getY(), pos.getZ());
             player.getSetbackTeleportUtil().addSentTeleport(target, teleport.getDeltaMovement(), lastTransactionSent, teleport.getRelativeFlags(), true, teleport.getTeleportId());
-            double antiEspX = pos.getX() + (teleport.isRelativeFlag(RelativeFlag.X) ? player.x : 0);
-            double antiEspY = pos.getY() + (teleport.isRelativeFlag(RelativeFlag.Y) ? player.y : 0);
-            double antiEspZ = pos.getZ() + (teleport.isRelativeFlag(RelativeFlag.Z) ? player.z : 0);
-            player.antiEspManager.tick(antiEspX, antiEspY, antiEspZ);
-            player.storageEspDecoyManager.forceVisibilityRefresh();
         }
 
         if (event.getPacketType() == PacketType.Play.Server.PLAYER_ROTATION) {

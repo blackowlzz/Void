@@ -81,7 +81,6 @@ public class PacketPlayerJoinQuit extends PacketListenerAbstract {
         VoidPlayer voidPlayer = VoidAPI.INSTANCE.getPlayerDataManager().getPlayer(event.getUser());
         if (voidPlayer != null) {
             voidPlayer.storageEspDecoyManager.syncFromPlatformPlayer(platformPlayer);
-            voidPlayer.storageEspDecoyManager.forceVisibilityRefresh();
         }
 
         if (platformPlayer.hasPermission("void.spectate") && VoidAPI.INSTANCE.getConfigManager().getConfig().getBooleanElse("spectators.hide-regardless", false)) {

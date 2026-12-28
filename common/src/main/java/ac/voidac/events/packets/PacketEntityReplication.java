@@ -298,7 +298,7 @@ public class PacketEntityReplication extends Check implements PacketCheck {
             WrapperPlayServerEntityStatus status = new WrapperPlayServerEntityStatus(event);
             // This hasn't changed from 1.7.2 to 1.17
             // Needed to exempt players on dead vehicles, as dead entities have strange physics.
-            if (status.getStatus() == 3) {
+            if (status.getStatus() == 3 && status.getEntityId() != player.entityID) {
                 PacketEntity entity = player.compensatedEntities.getEntity(status.getEntityId());
 
                 if (entity == null) return;

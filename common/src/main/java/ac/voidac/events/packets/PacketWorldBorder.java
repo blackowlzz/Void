@@ -2,6 +2,7 @@ package ac.voidac.events.packets;
 
 import ac.voidac.checks.Check;
 import ac.voidac.checks.type.PacketCheck;
+import ac.voidac.checks.type.SendsHandled;
 import ac.voidac.player.VoidPlayer;
 import ac.voidac.utils.worldborder.BorderExtent;
 import ac.voidac.utils.worldborder.RealTimeMovingBorderExtent;
@@ -60,6 +61,13 @@ public class PacketWorldBorder extends Check implements PacketCheck {
     }
 
     @Override
+    @SendsHandled({
+            PacketType.Play.Server.WORLD_BORDER,
+            PacketType.Play.Server.INITIALIZE_WORLD_BORDER,
+            PacketType.Play.Server.WORLD_BORDER_CENTER,
+            PacketType.Play.Server.WORLD_BORDER_SIZE,
+            PacketType.Play.Server.WORLD_BORDER_LERP_SIZE
+    })
     public void onPacketSend(PacketSendEvent event) {
         if (event.getPacketType() == PacketType.Play.Server.WORLD_BORDER) {
             WrapperPlayServerWorldBorder packet = new WrapperPlayServerWorldBorder(event);

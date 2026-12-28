@@ -484,8 +484,6 @@ storage-esp-decoys:
     # Blocchi falsi iniettati per chunk. Consigliati 10-20.
     decoys-per-chunk: 20
     include-client-side-blocks: false
-    # Interazioni con un decoy prima del flag automatico. -1 per disabilitare.
-    auto-flag-threshold: 16
 
 # Anti-Xray
 # Configura l'anti-xray integrato di Paper all'avvio. Solo server Paper.

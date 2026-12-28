@@ -45,7 +45,6 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUn
 
 import java.lang.reflect.Field;
 import java.util.Arrays;
-import java.util.List;
 
 public class BasePacketWorldReader extends PacketListenerAbstract {
     private static final Field CHUNK_V1_9_BLOCK_COUNT_FIELD = lookupField(Chunk_v1_9.class, "blockCount");
@@ -111,7 +110,7 @@ public class BasePacketWorldReader extends PacketListenerAbstract {
 
         if (event.getPacketType() == PacketType.Play.Server.BLOCK_ENTITY_DATA) {
             VoidPlayer player = VoidAPI.INSTANCE.getPlayerDataManager().getPlayer(event.getUser());
-            if (player == null) return;
+            if (player == null || !player.antiEspManager.isRunning()) return;
 
             WrapperPlayServerBlockEntityData blockEntity = new WrapperPlayServerBlockEntityData(event);
             player.antiEspManager.cacheBlockEntity(blockEntity);
@@ -178,10 +177,10 @@ public class BasePacketWorldReader extends PacketListenerAbstract {
 
             addChunkToCache(event, player, columnChunks, true, chunkX[i], chunkZ[i], null);
             player.antiEspManager.cacheLegacyChunk(chunkX[i], chunkZ[i], columnChunks);
+            player.storageEspDecoyManager.onChunkSent(chunkX[i], chunkZ[i]);
             BaseChunk[] maskedChunks = applyAntiEspToChunkCopy(player, chunkX[i], chunkZ[i], columnChunks, null).chunks();
-            BaseChunk[] mutatedChunks = applyDecoysToChunkCopy(player, chunkX[i], chunkZ[i], maskedChunks);
-            if (mutatedChunks != columnChunks) {
-                chunks[i] = mutatedChunks;
+            if (maskedChunks != columnChunks) {
+                chunks[i] = maskedChunks;
                 changed = true;
             }
         }
@@ -201,9 +200,9 @@ public class BasePacketWorldReader extends PacketListenerAbstract {
         player.antiEspManager.cacheChunk(chunkData);
         player.antiEspManager.flushTerrainUpdatesAfter(event);
         MaskedColumn masked = applyAntiEspToChunkCopy(player, column.getX(), column.getZ(), chunks, column.getTileEntities());
-        BaseChunk[] mutatedChunks = applyDecoysToChunkCopy(player, column.getX(), column.getZ(), masked.chunks());
-        if (mutatedChunks != chunks || masked.tileEntities() != column.getTileEntities()) {
-            chunkData.setColumn(copyPacketColumn(column, mutatedChunks, masked.tileEntities()));
+        player.storageEspDecoyManager.onChunkSent(column.getX(), column.getZ());
+        if (masked.chunks() != chunks || masked.tileEntities() != column.getTileEntities()) {
+            chunkData.setColumn(copyPacketColumn(column, masked.chunks(), masked.tileEntities()));
             event.setLastUsedWrapper(chunkData);
             event.markForReEncode(true);
         }
@@ -321,50 +320,6 @@ public class BasePacketWorldReader extends PacketListenerAbstract {
                 player.compensatedWorld.updateBlock(blockChange.getX(), blockChange.getY(), blockChange.getZ(), originalBlockIds[i]);
             }
         });
-    }
-
-    private BaseChunk[] applyDecoysToChunkCopy(VoidPlayer player, int chunkX, int chunkZ, BaseChunk[] chunks) {
-        if (chunks == null || chunks.length == 0 || !player.storageEspDecoyManager.isActive()) {
-            return chunks;
-        }
-
-        List<Vector3i> positions = player.storageEspDecoyManager.getDecoyPositionsForChunk(chunkX, chunkZ);
-        if (positions.isEmpty()) {
-            return chunks;
-        }
-
-        BaseChunk[] copiedChunks = null;
-        int minHeight = player.compensatedWorld.getMinHeight();
-
-        for (Vector3i position : positions) {
-            int localY = position.getY() - minHeight;
-            int sectionIndex = localY >> 4;
-            if (localY < 0 || sectionIndex < 0 || sectionIndex >= chunks.length) {
-                continue;
-            }
-
-            int decoyBlockId = player.storageEspDecoyManager.getDecoyBlockId(position.getX(), position.getY(), position.getZ());
-            if (decoyBlockId == -1) {
-                continue;
-            }
-
-            BaseChunk targetChunk = copiedChunks != null ? copiedChunks[sectionIndex] : chunks[sectionIndex];
-            if (targetChunk == null) {
-                continue;
-            }
-
-            if (copiedChunks == null) {
-                copiedChunks = copyChunkArray(chunks);
-                targetChunk = copiedChunks[sectionIndex];
-                if (targetChunk == null) {
-                    continue;
-                }
-            }
-
-            targetChunk.set(position.getX() & 15, localY & 15, position.getZ() & 15, decoyBlockId);
-        }
-
-        return copiedChunks == null ? chunks : copiedChunks;
     }
 
     private MaskedColumn applyAntiEspToChunkCopy(
@@ -486,14 +441,6 @@ public class BasePacketWorldReader extends PacketListenerAbstract {
             }
         }
         return visible;
-    }
-
-    private BaseChunk[] copyChunkArray(BaseChunk[] chunks) {
-        BaseChunk[] copied = new BaseChunk[chunks.length];
-        for (int i = 0; i < chunks.length; i++) {
-            copied[i] = copyChunk(chunks[i]);
-        }
-        return copied;
     }
 
     public static BaseChunk copyChunk(BaseChunk chunk) {

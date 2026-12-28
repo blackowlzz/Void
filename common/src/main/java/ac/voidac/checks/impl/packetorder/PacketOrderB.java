@@ -79,7 +79,9 @@ public class PacketOrderB extends Check implements PacketCheck {
             return; // do not set sentAnimation to false
         }
 
-        if (!isAsync(event)) {
+        boolean generatedByVia = !player.supportsEndTick() && (event.getPacketType() == PacketType.Play.Client.CLIENT_TICK_END
+                || event.getPacketType() == PacketType.Play.Client.PLAYER_INPUT);
+        if (!isAsync(event) && !generatedByVia && !player.packetStateData.injectingInventoryClose) {
             if (sentAttack && is1_9) {
                 flagAndAlert("post-attack");
             }

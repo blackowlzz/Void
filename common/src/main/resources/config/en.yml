@@ -466,8 +466,6 @@ storage-esp-decoys:
     decoys-per-chunk: 20
     # Also include client-side-only blocks (e.g. ender chests) in the pool.
     include-client-side-blocks: false
-    # Interactions with a decoy block before auto-flagging. -1 to disable.
-    auto-flag-threshold: 16
 
 # Anti-Xray
 # Configures Paper's built-in anti-xray at startup. Paper servers only.

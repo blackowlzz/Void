@@ -43,6 +43,7 @@ public class Check extends VoidProcessor implements AbstractCheck {
     private String defaultDescription;
 
     private boolean experimental;
+    private boolean runsWhileDisabled;
     private boolean killauraDedicated;
     private boolean killauraDedicatedEnabled;
     private boolean attributeSwap;
@@ -54,6 +55,9 @@ public class Check extends VoidProcessor implements AbstractCheck {
     private boolean noSetbackPermission;
     private boolean noModifyPacketPermission;
     private long lastViolationTime;
+    private long warmUpEnd;
+
+    private static final long WARM_UP_MS = 2_000;
 
     public Check(final @NotNull VoidPlayer player) {
         this.player = Objects.requireNonNull(player);
@@ -70,6 +74,7 @@ public class Check extends VoidProcessor implements AbstractCheck {
             this.killauraDedicated = checkData.killauraDedicated();
             this.attributeSwap = checkData.attributeSwap();
             this.experimental = checkData.experimental() || killauraDedicated;
+            this.runsWhileDisabled = checkData.runsWhileDisabled();
             this.defaultDescription = checkData.description();
             this.stableKey = checkData.stableKey();
             this.displayName = this.checkName;
@@ -82,6 +87,14 @@ public class Check extends VoidProcessor implements AbstractCheck {
         if (killauraDedicated) return killauraDedicatedEnabled;
         if (attributeSwap) return experimental ? attributeSwapExperimentalEnabled : attributeSwapEnabled;
         return !experimental || player.isExperimentalChecks();
+    }
+
+    public final boolean needsListeners() {
+        return runsWhileDisabled || isFeatureEnabled();
+    }
+
+    public final void startWarmUp() {
+        warmUpEnd = System.currentTimeMillis() + WARM_UP_MS;
     }
 
     public final boolean isAlertOnly() {
@@ -123,6 +136,7 @@ public class Check extends VoidProcessor implements AbstractCheck {
     public final boolean flag(String verbose) {
         if (player.disableVoid || !isFeatureEnabled() || exemptPermission)
             return false; // Avoid calling event if disabled
+        if (System.currentTimeMillis() < warmUpEnd) return false;
 
         if (FLAG_CHANNEL.fire(player, this, verbose)) return false;
 

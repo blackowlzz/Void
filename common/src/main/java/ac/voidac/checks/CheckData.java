@@ -34,4 +34,6 @@ public @interface CheckData {
 
     boolean attributeSwap() default false;
 
+    boolean runsWhileDisabled() default false;
+
 }

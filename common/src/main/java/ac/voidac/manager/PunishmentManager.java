@@ -27,6 +27,8 @@ public class PunishmentManager implements ConfigReloadable {
     private final VoidPlayer player;
     private final List<PunishGroup> groups = new ArrayList<>();
     private final Map<Check, Long> autoPunishHistory = new HashMap<>();
+    private static final long AUTO_PUNISH_GRACE_MS = 10_000;
+    private long lastAutoPunishAt;
     private String experimentalSymbol = "*";
     private String alertString;
     private boolean testMode;
@@ -143,7 +145,7 @@ public class PunishmentManager implements ConfigReloadable {
                 for (ParsedCommand command : group.commands) {
                     boolean printsVerbose = command.command.equals("[alert]") && VoidAPI.INSTANCE.getAlertManager().hasVerboseListeners();
                     boolean shouldRun = command.recordFlag(violationCount);
-                    if (!printsVerbose && violationCount < command.threshold) continue;
+                    if (!printsVerbose && !shouldRun) continue;
 
                     String cmd = replaceAlertPlaceholders(command.command, vl, check, verbose);
 
@@ -225,7 +227,7 @@ public class PunishmentManager implements ConfigReloadable {
     }
 
     public void handleAutoPunish(Check check) {
-        if (!VoidAPI.INSTANCE.getConfigManager().isAutoPunishEnabled() || check.isAlertOnly()) {
+        if (!VoidAPI.INSTANCE.getConfigManager().isAutoPunishEnabled() || !check.isEnabled() || check.isAlertOnly()) {
             return;
         }
 
@@ -242,6 +244,9 @@ public class PunishmentManager implements ConfigReloadable {
             return;
         }
 
+        long now = System.currentTimeMillis();
+        if (now - lastAutoPunishAt < AUTO_PUNISH_GRACE_MS) return;
+        lastAutoPunishAt = now;
         autoPunishHistory.put(check, currentViolations);
 
         // If ban-wave queuing is active, park this player in the wave instead of punishing now.

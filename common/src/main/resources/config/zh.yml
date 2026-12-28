@@ -436,7 +436,6 @@ storage-esp-decoys:
     enabled: false
     decoys-per-chunk: 20
     include-client-side-blocks: false
-    auto-flag-threshold: 16
 
 # 反矿透
 

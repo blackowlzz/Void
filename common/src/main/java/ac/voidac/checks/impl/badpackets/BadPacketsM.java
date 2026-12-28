@@ -3,6 +3,7 @@ package ac.voidac.checks.impl.badpackets;
 import ac.voidac.checks.Check;
 import ac.voidac.checks.CheckData;
 import ac.voidac.checks.type.PacketCheck;
+import ac.voidac.checks.type.SendsHandled;
 import ac.voidac.player.VoidPlayer;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.event.PacketSendEvent;
@@ -14,7 +15,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerCh
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerCombatEvent;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDeathCombatEvent;
 
-@CheckData(name = "BadPacketsM", stableKey = "void.badpackets.respawn_alive", description = "Tried to respawn while alive", experimental = true)
+@CheckData(name = "BadPacketsM", stableKey = "void.badpackets.respawn_alive", description = "Tried to respawn while alive", experimental = true, runsWhileDisabled = true)
 public class BadPacketsM extends Check implements PacketCheck {
     public BadPacketsM(final VoidPlayer player) {
         super(player);
@@ -43,6 +44,11 @@ public class BadPacketsM extends Check implements PacketCheck {
     }
 
     @Override
+    @SendsHandled({
+            PacketType.Play.Server.CHANGE_GAME_STATE,
+            PacketType.Play.Server.DEATH_COMBAT_EVENT,
+            PacketType.Play.Server.COMBAT_EVENT
+    })
     public void onPacketSend(PacketSendEvent event) {
         if (player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_8)) {
             return;

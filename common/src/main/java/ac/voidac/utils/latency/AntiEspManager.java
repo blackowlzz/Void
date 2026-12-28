@@ -29,14 +29,18 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSp
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnPlayer;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
+import org.jetbrains.annotations.Nullable;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 
 public final class AntiEspManager {
     private final VoidPlayer player;
-    private final AntiEspTerrain terrain;
+    private volatile @Nullable AntiEspTerrain terrain;
     private volatile boolean enabled;
     private volatile boolean terrainMasking;
     private volatile boolean entityVisibility;
@@ -56,11 +60,11 @@ public final class AntiEspManager {
 
     public AntiEspManager(VoidPlayer player) {
         this.player = player;
-        this.terrain = new AntiEspTerrain(player);
     }
 
     public void reload(ConfigManager config) {
         enabled = config.getBooleanElse("anti-esp.enabled", false);
+        if (!enabled) return;
         terrainMasking = config.getBooleanElse("anti-esp.terrain-masking", true);
         entityVisibility = config.getBooleanElse("anti-esp.entity-visibility", true);
         blockEntityVisibility = config.getBooleanElse("anti-esp.block-entity-visibility", true);
@@ -83,18 +87,29 @@ public final class AntiEspManager {
     }
 
     public void tick(double x, double y, double z) {
-        configureTerrain();
-        terrain.tick(x, y, z, VoidAPI.INSTANCE.getTickManager().currentTick);
+        AntiEspTerrain current = syncTerrain();
+        if (current != null) current.tick(x, y, z, VoidAPI.INSTANCE.getTickManager().currentTick);
         if (!isEnabled()) {
-            revealAllEntities();
+            stopTrackingEntities();
             return;
         }
         updateEntitiesIfDue();
     }
 
-    private void configureTerrain() {
-        terrain.configure(shouldMaskTerrain(), thresholdY, replacementBlockId,
-                undergroundRevealRadius, chunkRefreshCooldownTicks);
+    private @Nullable AntiEspTerrain syncTerrain() {
+        AntiEspTerrain current = terrain;
+        boolean masking = shouldMaskTerrain();
+        if (current == null) {
+            if (!masking) return null;
+            current = new AntiEspTerrain(player);
+        }
+        current.configure(masking, thresholdY, replacementBlockId, undergroundRevealRadius, chunkRefreshCooldownTicks);
+        terrain = masking ? current : null;
+        return terrain;
+    }
+
+    public boolean isRunning() {
+        return enabled || terrain != null;
     }
 
     public boolean shouldMaskTerrain() {
@@ -110,38 +125,45 @@ public final class AntiEspManager {
     }
 
     public boolean shouldMaskBlock(int x, int y, int z) {
-        return shouldMaskTerrain() && terrain.shouldMask(x, y, z);
+        AntiEspTerrain current = terrain;
+        return current != null && shouldMaskTerrain() && current.shouldMask(x, y, z);
     }
 
     public boolean shouldRevealSection(int chunkX, int sectionY, int chunkZ) {
-        return !shouldMaskTerrain() || terrain.isVisible(chunkX, sectionY, chunkZ);
+        AntiEspTerrain current = terrain;
+        return current == null || !shouldMaskTerrain() || current.isVisible(chunkX, sectionY, chunkZ);
     }
 
     public void cacheChunk(WrapperPlayServerChunkData packet) {
-        configureTerrain();
+        AntiEspTerrain current = syncTerrain();
+        if (current == null) return;
         var column = packet.getColumn();
-        terrain.cache(column.getX(), column.getZ(), column.getChunks(), column.isFullChunk(), column.getTileEntities());
+        current.cache(column.getX(), column.getZ(), column.getChunks(), column.isFullChunk(), column.getTileEntities());
     }
 
     public void cacheLegacyChunk(int chunkX, int chunkZ, BaseChunk[] chunks) {
-        configureTerrain();
-        terrain.cache(chunkX, chunkZ, chunks, true, new TileEntity[0]);
+        AntiEspTerrain current = syncTerrain();
+        if (current != null) current.cache(chunkX, chunkZ, chunks, true, new TileEntity[0]);
     }
 
     public void cacheBlock(int x, int y, int z, int blockId) {
-        terrain.updateBlock(x, y, z, blockId);
+        AntiEspTerrain current = terrain;
+        if (current != null) current.updateBlock(x, y, z, blockId);
     }
 
     public void cacheBlockEntity(WrapperPlayServerBlockEntityData packet) {
-        terrain.updateBlockEntity(packet);
+        AntiEspTerrain current = terrain;
+        if (current != null) current.updateBlockEntity(packet);
     }
 
     public void exposeTerrain(int x, int y, int z) {
-        terrain.expose(x, y, z);
+        AntiEspTerrain current = terrain;
+        if (current != null) current.expose(x, y, z);
     }
 
     public void flushTerrainUpdates() {
-        terrain.flush();
+        AntiEspTerrain current = terrain;
+        if (current != null) current.flush();
     }
 
     public void flushTerrainUpdatesAfter(PacketSendEvent event) {
@@ -151,15 +173,27 @@ public final class AntiEspManager {
     }
 
     public void unloadChunk(int chunkX, int chunkZ) {
-        terrain.unload(chunkX, chunkZ);
+        AntiEspTerrain current = terrain;
+        if (current != null) current.unload(chunkX, chunkZ);
     }
 
     public void clearWorldState() {
-        terrain.clear();
+        AntiEspTerrain current = terrain;
+        if (current != null) current.clear();
+        clearEntities();
+    }
+
+    private void clearEntities() {
         entitySpawns.clear();
         metadata.clear();
         equipment.clear();
         hiddenEntities.clear();
+    }
+
+    private void stopTrackingEntities() {
+        if (entitySpawns.isEmpty()) return;
+        revealAllEntities();
+        clearEntities();
     }
 
     public void handleSpawn(PacketSendEvent event, WrapperPlayServerSpawnEntity packet) {
@@ -171,8 +205,7 @@ public final class AntiEspManager {
                 packet.getEntityId(), packet.getUUID(), packet.getEntityType(), packet.getPosition(),
                 packet.getPitch(), packet.getYaw(), packet.getHeadYaw(), packet.getData(), packet.getVelocity()
         );
-        entitySpawns.put(spawn.entityId, spawn);
-        updateSpawnVisibility(event, spawn);
+        track(event, spawn);
     }
 
     public void handleSpawn(PacketSendEvent event, WrapperPlayServerSpawnLivingEntity packet) {
@@ -183,8 +216,7 @@ public final class AntiEspManager {
                 packet.getEntityId(), packet.getEntityUUID(), packet.getEntityType(), packet.getPosition(),
                 packet.getYaw(), packet.getPitch(), packet.getHeadPitch(), packet.getVelocity(), packet.getEntityMetadata()
         );
-        entitySpawns.put(spawn.entityId, spawn);
-        updateSpawnVisibility(event, spawn);
+        track(event, spawn);
     }
 
     public void handleSpawn(PacketSendEvent event, WrapperPlayServerSpawnPlayer packet) {
@@ -195,8 +227,7 @@ public final class AntiEspManager {
                 packet.getEntityId(), packet.getUUID(), packet.getPosition(),
                 packet.getYaw(), packet.getPitch(), packet.getEntityMetadata()
         );
-        entitySpawns.put(spawn.entityId, spawn);
-        updateSpawnVisibility(event, spawn);
+        track(event, spawn);
     }
 
     public void handleMove(PacketSendEvent event, int entityId, double x, double y, double z, Float yaw, Float pitch) {
@@ -219,7 +250,7 @@ public final class AntiEspManager {
         if (!entitySpawns.containsKey(packet.getEntityId())) {
             return;
         }
-        metadata.put(packet.getEntityId(), List.copyOf(packet.getEntityMetadata()));
+        metadata.merge(packet.getEntityId(), List.copyOf(packet.getEntityMetadata()), AntiEspManager::mergeMetadata);
         if (hiddenEntities.contains(packet.getEntityId())) {
             event.setCancelled(true);
         }
@@ -229,7 +260,7 @@ public final class AntiEspManager {
         if (!entitySpawns.containsKey(packet.getEntityId())) {
             return;
         }
-        equipment.put(packet.getEntityId(), List.copyOf(packet.getEquipment()));
+        equipment.merge(packet.getEntityId(), List.copyOf(packet.getEquipment()), AntiEspManager::mergeEquipment);
         if (hiddenEntities.contains(packet.getEntityId())) {
             event.setCancelled(true);
         }
@@ -288,6 +319,28 @@ public final class AntiEspManager {
                 && type != StateTypes.ICE
                 && type != StateTypes.SLIME_BLOCK
                 && type != StateTypes.HONEY_BLOCK;
+    }
+
+    static List<EntityData<?>> mergeMetadata(List<EntityData<?>> known, List<EntityData<?>> update) {
+        return mergeBy(known, update, EntityData::getIndex);
+    }
+
+    static List<Equipment> mergeEquipment(List<Equipment> known, List<Equipment> update) {
+        return mergeBy(known, update, Equipment::getSlot);
+    }
+
+    private static <T> List<T> mergeBy(List<T> known, List<T> update, Function<T, Object> key) {
+        Map<Object, T> merged = new LinkedHashMap<>();
+        for (T entry : known) merged.put(key.apply(entry), entry);
+        for (T entry : update) merged.put(key.apply(entry), entry);
+        return List.copyOf(merged.values());
+    }
+
+    private void track(PacketSendEvent event, EntitySpawn spawn) {
+        entitySpawns.put(spawn.entityId, spawn);
+        metadata.remove(spawn.entityId);
+        equipment.remove(spawn.entityId);
+        updateSpawnVisibility(event, spawn);
     }
 
     private void updateSpawnVisibility(PacketSendEvent event, EntitySpawn spawn) {

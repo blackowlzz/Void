@@ -28,6 +28,7 @@ public class PacketStateData {
     public float lastHealth, lastSaturation;
     public int lastFood;
     public boolean lastServerTransWasValid = false;
+    public boolean injectingInventoryClose = false;
     @Getter
     private int slowedByUsingItemSlot = Integer.MIN_VALUE;
     public boolean sendingBundlePacket;
